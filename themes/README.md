@@ -2,6 +2,11 @@
 
 This directory contains the theme(s) Mumble ships with by default.
 
+This fork also bundles [palette themes](Palettes/README.md), including
+Catppuccin, Dracula, Discord-inspired and Nord-inspired variants. Their QSS is
+generated from a shared template and palette definitions using Python; the Sass
+instructions below apply to the original Default theme.
+
 A theme consists of the following components:
 - Style definitions (e.g. used colors, border widths, etc.) that are defined as QSS files (Qt's version of CSS)
 - Icons

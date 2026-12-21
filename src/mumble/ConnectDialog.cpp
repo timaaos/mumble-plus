@@ -3,6 +3,8 @@
 // that can be found in the LICENSE file at the root of the
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
+#include "LocalProfiles.h"
+#include "PanelStyle.h"
 #include "ConnectDialog.h"
 
 #ifdef USE_ZEROCONF
@@ -13,6 +15,8 @@
 #include "Database.h"
 #include "MumbleConstants.h"
 #include "ServerHandler.h"
+#include "ServerDetails.h"
+#include <QPainterPath>
 #include "ServerResolver.h"
 #include "Utils.h"
 #include "WebFetch.h"
@@ -98,6 +102,94 @@ void ServerViewDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
 
 	QStyledItemDelegate::paint(painter, option, index);
 }
+
+namespace {
+class ServerViewportMask final : public QObject {
+public:
+	explicit ServerViewportMask(QWidget *viewport) : QObject(viewport) {
+		viewport->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override {
+		if (event->type() == QEvent::Resize) {
+			// Clip selection and branch backgrounds to the inner edge of the frame.
+			auto *viewport = static_cast< QWidget * >(object);
+			QPainterPath path;
+			path.addRoundedRect(QRectF(viewport->rect()), 9, 9);
+			viewport->setMask(QRegion(path.toFillPolygon().toPolygon()));
+		}
+		return false;
+	}
+};
+
+class ServerRows : public ServerViewDelegate {
+public:
+	ServerRows(ServerView *view, ServerDetails *details) : ServerViewDelegate(view), m_tree(view), m_details(details) {
+		view->setStyleSheet(PanelStyle::tree());
+		new ServerViewportMask(view->viewport());
+	}
+
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+		const auto *item = static_cast< ServerItem * >(m_tree->itemFromIndex(index));
+		const int line = option.fontMetrics.height();
+		return QSize(0, item && item->bParent ? line + 16 : qMax(64, line * 2 + 20));
+	}
+
+	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+		const auto *item = static_cast< ServerItem * >(m_tree->itemFromIndex(index));
+		if (!item || item->bParent) {
+			ServerViewDelegate::paint(painter, option, index);
+			return;
+		}
+		QStyleOptionViewItem background(option);
+		initStyleOption(&background, index);
+		background.text.clear();
+		background.icon = QIcon();
+		background.features &= ~(QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::HasDecoration);
+		m_tree->style()->drawControl(QStyle::CE_ItemViewItem, &background, painter, m_tree);
+
+		const auto saved = item->itType == ServerItem::FavoriteType
+							   ? m_details->profile(*Global::get().db, item->qsHostname, item->usPort) : ServerProfile();
+		const auto badge = saved.avatar.isNull() ? SkinColors::serverBadge(item->qsName) : saved.avatar;
+		painter->save();
+		painter->setClipRect(option.rect);
+		const QRect row = option.rect.adjusted(8, 0, -12, 0);
+		badge.paint(painter, row.left(), row.center().y() - 21, 42, 42);
+		const QRect text = row.adjusted(54, 0, 0, 0);
+		const int middle = text.center().y();
+		const int line = option.fontMetrics.height();
+		const auto ink = option.palette.color((option.state & QStyle::State_Selected) ? QPalette::HighlightedText : QPalette::Text);
+		painter->setPen(ink);
+		QFont bold = option.font;
+		bold.setBold(true);
+		painter->setFont(bold);
+		const auto title = painter->fontMetrics().elidedText(item->qsName, Qt::ElideRight, text.width());
+		painter->drawText(QRect(text.x(), middle - line - 2, text.width(), line), Qt::AlignVCenter, title);
+		painter->setFont(option.font);
+		painter->setOpacity(0.78);
+		QStringList metrics;
+		if (item->uiRecv) {
+			metrics << QStringLiteral("%1 / %2").arg(item->uiUsers).arg(item->uiMaxUsers)
+					<< ConnectDialog::tr("%1 ms").arg(item->uiPing);
+		}
+		const QString stats = metrics.join(QStringLiteral("   ·   "));
+		const int statsWidth = option.fontMetrics.horizontalAdvance(stats);
+		QRect second(text.x(), middle + 2, text.width(), line);
+		if (statsWidth > 0 && statsWidth < text.width()) {
+			painter->drawText(second, Qt::AlignVCenter | Qt::AlignRight, stats);
+			second.adjust(0, 0, -statsWidth - 12, 0);
+		}
+		const QString summary = saved.description.isEmpty() ? item->qsHostname : saved.description.simplified();
+		painter->drawText(second, Qt::AlignVCenter, option.fontMetrics.elidedText(summary, Qt::ElideRight, second.width()));
+		painter->restore();
+	}
+
+private:
+	ServerView *m_tree;
+	ServerDetails *m_details;
+};
+} // namespace
 
 ServerView::ServerView(QWidget *p) : QTreeWidget(p) {
 	siFavorite = new ServerItem(tr("Favorite"), ServerItem::FavoriteType);
@@ -220,9 +312,9 @@ ServerItem::ServerItem(const FavoriteServer &fs) : QTreeWidgetItem(QTreeWidgetIt
 	qsName = fs.qsName;
 	usPort = fs.usPort;
 
+	// Round-trip old records without letting a favorite select the active identity.
 	qsUsername = fs.qsUsername;
 	qsPassword = fs.qsPassword;
-
 	qsUrl = fs.qsUrl;
 
 	bCA = false;
@@ -357,7 +449,7 @@ ServerItem::~ServerItem() {
 }
 
 ServerItem *ServerItem::fromMimeData(const QMimeData *mime, bool default_name, QWidget *p, bool convertHttpUrls) {
-	if (mime->hasFormat(QLatin1String("OriginatedInMumble")))
+	if (!mime || mime->hasFormat(QLatin1String("OriginatedInMumble")))
 		return nullptr;
 
 	QUrl url;
@@ -420,25 +512,10 @@ ServerItem *ServerItem::fromUrl(QUrl url, QWidget *p) {
 
 	QUrlQuery query(url);
 
-	if (url.userName().isEmpty()) {
-		if (Global::get().s.qsUsername.isEmpty()) {
-			bool ok;
-			QString defUserName = QInputDialog::getText(p, ConnectDialog::tr("Adding host %1").arg(url.host()),
-														ConnectDialog::tr("Enter username"), QLineEdit::Normal,
-														Global::get().s.qsUsername, &ok)
-									  .trimmed();
-			if (!ok)
-				return nullptr;
-			if (defUserName.isEmpty())
-				return nullptr;
-			Global::get().s.qsUsername = defUserName;
-		}
-		url.setUserName(Global::get().s.qsUsername);
-	}
-
+	Q_UNUSED(p);
 	ServerItem *si =
 		new ServerItem(query.queryItemValue(QLatin1String("title")), url.host(),
-					   static_cast< unsigned short >(url.port(Mumble::DEFAULT_PORT)), url.userName(), url.password());
+					   static_cast< unsigned short >(url.port(Mumble::DEFAULT_PORT)), {}, {});
 
 	if (query.hasQueryItem(QLatin1String("url")))
 		si->qsUrl = query.queryItemValue(QLatin1String("url"));
@@ -630,9 +707,10 @@ FavoriteServer ServerItem::toFavoriteServer() const {
 #else
 	fs.qsHostname = qsHostname;
 #endif
-	fs.usPort     = usPort;
 	fs.qsUsername = qsUsername;
 	fs.qsPassword = qsPassword;
+	fs.usPort     = usPort;
+
 	fs.qsUrl      = qsUrl;
 	return fs;
 }
@@ -777,9 +855,9 @@ ConnectDialogEdit::ConnectDialogEdit(QWidget *p, const QString &name, const QStr
 
 	qleName->setText(name);
 	qleServer->setText(host);
-	qleUsername->setText(user);
+	Q_UNUSED(user);
 	qlePort->setText(QString::number(port));
-	qlePassword->setText(password);
+	Q_UNUSED(password);
 
 	validate();
 }
@@ -789,7 +867,6 @@ ConnectDialogEdit::ConnectDialogEdit(QWidget *parent) : QDialog(parent) {
 	setWindowTitle(tr("Add Server"));
 	init();
 
-	qleUsername->setText(Global::get().s.qsUsername);
 
 	if (updateFromClipboard()) {
 		return;
@@ -814,7 +891,7 @@ ConnectDialogEdit::ConnectDialogEdit(QWidget *parent) : QDialog(parent) {
 					  "connection data of this server?\nHost: %1 Port: %2")
 					   .arg(host)
 					   .arg(port));
-		m_si = new ServerItem(name, host, port, user, pw);
+		m_si = new ServerItem(name, host, port, {}, {});
 	}
 }
 
@@ -828,13 +905,16 @@ void ConnectDialogEdit::init() {
 
 	qlePort->setValidator(new QIntValidator(1, 65535, qlePort));
 	qlePort->setText(QString::number(Mumble::DEFAULT_PORT));
-	qlePassword->setEchoMode(QLineEdit::Password);
+	qliUsername->hide();
+	qleUsername->hide();
+	qliPassword->hide();
+	qlePassword->hide();
+	qcbShowPassword->hide();
 
 	connect(qleName, SIGNAL(textChanged(const QString &)), this, SLOT(validate()));
 	connect(qleServer, SIGNAL(textChanged(const QString &)), this, SLOT(validate()));
 	connect(qlePort, SIGNAL(textChanged(const QString &)), this, SLOT(validate()));
-	connect(qleUsername, SIGNAL(textChanged(const QString &)), this, SLOT(validate()));
-	connect(qlePassword, SIGNAL(textChanged(const QString &)), this, SLOT(validate()));
+
 
 	validate();
 }
@@ -892,9 +972,7 @@ void ConnectDialogEdit::on_qbFill_clicked() {
 
 	qleName->setText(m_si->qsName);
 	qleServer->setText(m_si->qsHostname);
-	qleUsername->setText(m_si->qsUsername);
 	qlePort->setText(QString::number(m_si->usPort));
-	qlePassword->setText(m_si->qsPassword);
 
 	delete m_si;
 	m_si = nullptr;
@@ -932,26 +1010,8 @@ void ConnectDialogEdit::validate() {
 	qsName     = qleName->text().simplified();
 	qsHostname = qleServer->text().simplified();
 	usPort     = qlePort->text().toUShort();
-	qsUsername = qleUsername->text().simplified();
-	qsPassword = qlePassword->text();
-
-	// For bonjour hosts disable the port field as it's auto-detected
-	qlePort->setDisabled(!qsHostname.isEmpty() && qsHostname.startsWith(QLatin1Char('@')));
-
-	// For SuperUser show password edit
-	if (qsUsername.toLower() == QLatin1String("superuser")) {
-		qliPassword->setVisible(true);
-		qlePassword->setVisible(true);
-		qcbShowPassword->setVisible(true);
-		adjustSize();
-	} else if (qsPassword.isEmpty()) {
-		qliPassword->setVisible(false);
-		qlePassword->setVisible(false);
-		qcbShowPassword->setVisible(false);
-		adjustSize();
-	}
-
-	bOk = !qsHostname.isEmpty() && !qsUsername.isEmpty() && usPort;
+	qlePort->setDisabled(qsHostname.startsWith(QLatin1Char('@')));
+	bOk = !qsHostname.isEmpty() && usPort;
 	qdbbButtonBox->button(QDialogButtonBox::Ok)->setEnabled(bOk);
 }
 
@@ -986,10 +1046,15 @@ void ConnectDialogEdit::on_qcbShowPassword_toggled(bool checked) {
 	qlePassword->setEchoMode(checked ? QLineEdit::Normal : QLineEdit::Password);
 }
 
-ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect) : QDialog(p), bAutoConnect(autoconnect) {
+ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDialog(p), bAutoConnect(autoconnect) {
+	if (embedded) {
+		setWindowFlags(Qt::Widget);
+	}
 	setupUi(this);
 #ifdef Q_OS_MACOS
-	setWindowModality(Qt::WindowModal);
+	if (!embedded) {
+		setWindowModality(Qt::WindowModal);
+	}
 #endif
 	bPublicInit = false;
 
@@ -1028,9 +1093,11 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect) : QDialog(p), bAutoCo
 	qpbAdd->setHidden(Global::get().s.disableConnectDialogEditing);
 	qpbEdit->setHidden(Global::get().s.disableConnectDialogEditing);
 
-	qtwServers->setItemDelegate(new ServerViewDelegate());
+	if (!embedded) {
+		qtwServers->setItemDelegate(new ServerViewDelegate(qtwServers));
+	}
 
-	if (!Global::get().s.bDisablePublicList) {
+	if (embedded || !Global::get().s.bDisablePublicList) {
 		const QIcon qiFlag = ServerItem::loadIcon(QLatin1String("skin:categories/applications-internet.svg"));
 		// Add continents and 'Unknown' to the location combobox
 		qcbSearchLocation->addItem(qiFlag, tr("All"), QLatin1String("all"));
@@ -1110,7 +1177,7 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect) : QDialog(p), bAutoCo
 	connect(qusSocket4, SIGNAL(readyRead()), this, SLOT(udpReply()));
 	connect(qusSocket6, SIGNAL(readyRead()), this, SLOT(udpReply()));
 
-	if (qtwServers->siFavorite->isHidden() && (!qtwServers->siLAN || qtwServers->siLAN->isHidden())
+	if (!embedded && qtwServers->siFavorite->isHidden() && (!qtwServers->siLAN || qtwServers->siLAN->isHidden())
 		&& qtwServers->siPublic) {
 		qtwServers->siPublic->setExpanded(true);
 	}
@@ -1133,9 +1200,201 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect) : QDialog(p), bAutoCo
 	setTabOrder(qpbAdd, qpbEdit);
 	setTabOrder(qpbEdit, qdbbButtonBox->button(QDialogButtonBox::Ok));
 	setTabOrder(qdbbButtonBox->button(QDialogButtonBox::Ok), qtwServers);
+	if (embedded) {
+		if (SkinColors::window.isValid())
+			setStyleSheet(QStringLiteral("QDialog#%1 { background-color: %2; }").arg(objectName(), SkinColors::window.name()));
+		// Keep the original actions and the saved-server model, including LAN and public discovery.
+		gridLayout->setSizeConstraint(QLayout::SetNoConstraint);
+		setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		gridLayout->setContentsMargins(0, 0, 0, 0);
+		gridLayout->setHorizontalSpacing(10);
+		gridLayout->setVerticalSpacing(0);
+		gridLayout->setRowStretch(0, 0);
+		gridLayout->setRowStretch(2, 1);
+		gridLayout->setColumnStretch(1, 1);
+		gridLayout->removeWidget(qtwServers);
+		gridLayout->removeWidget(qgbSearch);
+		gridLayout->removeWidget(qdbbButtonBox);
+		auto *list = new QVBoxLayout();
+		list->setContentsMargins(0, 8, 0, 6);
+		list->setSpacing(8);
+		gridLayout->addLayout(list, 2, 1, 4, 2);
+		qleSearchServername->setParent(this);
+		qleSearchServername->setClearButtonEnabled(true);
+		qleSearchServername->setPlaceholderText(tr("Search servers"));
+		qleSearchServername->setMinimumHeight(30);
+		list->addWidget(qleSearchServername);
+		qtwServers->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+		qtwServers->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		list->addWidget(qtwServers, 1);
+		auto *heading = new QLabel(tr("Servers"), this);
+		heading->setStyleSheet(QStringLiteral("font-size: 20px; font-weight: bold;"));
+		gridLayout->addWidget(heading, 1, 1);
+		qdbbButtonBox->removeButton(qpbAdd);
+		qpbAdd->setObjectName(QStringLiteral("addServer"));
+		qpbAdd->setToolTip(tr("Add server"));
+		qpbAdd->setAccessibleName(qpbAdd->toolTip());
+		qpbAdd->setText(QStringLiteral("+  ") + qpbAdd->toolTip());
+		qpbEdit->setObjectName(QStringLiteral("editServer"));
+		qpbEdit->setText(tr("Edit"));
+		gridLayout->addWidget(qpbAdd, 1, 2);
+		qpbAdd->setVisible(!Global::get().s.disableConnectDialogEditing);
+
+		m_details = new ServerDetails(this, list, qpbAdd);
+		m_details->directoryAction = new QPushButton(this);
+		m_details->directoryAction->setObjectName(QStringLiteral("publicDirectory"));
+		m_details->directoryAction->setAutoDefault(false);
+		list->addWidget(m_details->directoryAction);
+		connect(m_details->directoryAction, &QPushButton::clicked, this, &ConnectDialog::openDirectory);
+		gridLayout->addWidget(m_details, 1, 0, 3, 1);
+		m_details->actions = new QWidget(this);
+		m_details->actions->setObjectName(QStringLiteral("serverActions"));
+		auto *actions = new QHBoxLayout(m_details->actions);
+		actions->setContentsMargins(0, 0, 0, 0);
+		qdbbButtonBox->removeButton(qpbEdit);
+		m_details->connectButton = qdbbButtonBox->button(QDialogButtonBox::Ok);
+		qdbbButtonBox->removeButton(connectButton());
+		qdbbButtonBox->hide();
+		actions->addWidget(qpbEdit);
+		auto *join = new QHBoxLayout();
+		join->addWidget(connectButton(), 1);
+		auto *more = new QToolButton(this);
+		more->setText(QStringLiteral("•••"));
+		more->setToolTip(tr("Server actions"));
+		more->setAccessibleName(more->toolTip());
+		more->setPopupMode(QToolButton::InstantPopup);
+		auto *options = new QMenu(more);
+		options->addAction(tr("Sign in as SuperUser…"), this, [this]() { chooseServer(true); });
+		options->addAction(tr("Forget server password"), this, [this]() {
+			const auto *item = static_cast< ServerItem * >(qtwServers->currentItem());
+			if (!item)
+				return;
+			Global::get().db->saveServerPassword(item->qsHostname, item->usPort, {});
+			for (auto *other : qlItems) {
+				if (other->usPort == item->usPort
+					&& other->qsHostname.compare(item->qsHostname, Qt::CaseInsensitive) == 0) {
+					other->qsPassword.clear();
+				}
+			}
+		});
+		more->setMenu(options);
+		more->setEnabled(connectButton()->isEnabled());
+		m_details->more = more;
+		more->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+		join->addWidget(more);
+		actions->addLayout(join);
+		qpbEdit->setVisible(!Global::get().s.disableConnectDialogEditing);
+		connectButton()->setObjectName(QStringLiteral("connectToServer"));
+		connectButton()->show();
+		connectButton()->setDefault(true);
+		connect(connectButton(), &QPushButton::clicked, this, &ConnectDialog::accept);
+		list->addWidget(m_details->actions);
+
+		qtwServers->setHeaderHidden(true);
+		qtwServers->setUniformRowHeights(false);
+		qtwServers->setAlternatingRowColors(false);
+		qtwServers->setIndentation(14);
+		for (int column = 1; column < qtwServers->columnCount(); ++column) {
+			qtwServers->hideColumn(column);
+		}
+		qtwServers->sortItems(0, Qt::AscendingOrder);
+		qtwServers->setItemDelegate(new ServerRows(qtwServers, m_details));
+		connect(qtwServers, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item) {
+			if (item == qtwServers->currentItem()) {
+				updateDetails();
+			}
+		});
+		updateDetails();
+		updateDirectoryAction();
+		if (qtwServers->siPublic) {
+			qtwServers->siPublic->setExpanded(true);
+		}
+	}
+}
+
+void ConnectDialog::updateDirectoryAction() {
+	auto *action = m_details->directoryAction;
+	const auto &settings = Global::get().s;
+	action->setVisible(settings.bDisablePublicList || (bAllowPing && !settings.bPingServersDialogViewed));
+	action->setText(settings.bDisablePublicList ? tr("Show public servers") : tr("Enable public server pings…"));
+}
+
+void ConnectDialog::openDirectory() {
+	auto &settings = Global::get().s;
+	if (settings.bDisablePublicList) {
+		// A previous refusal also sets bPingServersDialogViewed. Reopening the
+		// directory alone is not consent to send packets to its entries.
+		settings.bDisablePublicList = false;
+		settings.bPingServersDialogViewed = false;
+		auto *group = new ServerItem(ServerView::tr("Public Internet"), ServerItem::PublicType);
+		qtwServers->siPublic = group;
+		group->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+		qtwServers->addTopLevelItem(group);
+		group->setExpanded(true);
+	} else if (!bPublicInit && qlPublicServers.isEmpty()) {
+		initList();
+	} else if (bAllowPing && !settings.bPingServersDialogViewed) {
+		const auto result = QMessageBox::question(this, tr("Consent to the transmission of private data"),
+			tr("Checking latency and user counts shares your IP address with every public server. Enable these checks?"),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+		if (result == QMessageBox::Yes) {
+			settings.bPingServersDialogViewed = true;
+			for (auto *server : qtwServers->siPublic->qlChildren) {
+				startDns(server);
+			}
+		}
+	}
+	updateDirectoryAction();
+}
+
+QPushButton *ConnectDialog::connectButton() const {
+	return m_details ? m_details->connectButton : qdbbButtonBox->button(QDialogButtonBox::Ok);
+}
+
+void ConnectDialog::setProfileBar(ChannelSidebar *bar) {
+	m_details->profileBar = bar;
+	m_details->fitWidth(window()->width(), gridLayout);
+}
+
+void ConnectDialog::resizeEvent(QResizeEvent *event) {
+	QDialog::resizeEvent(event);
+	if (m_details) {
+		m_details->fitWidth(window()->width(), gridLayout);
+	}
+}
+
+void ConnectDialog::reject() {
+	if (!m_details) {
+		QDialog::reject();
+	}
+}
+
+void ConnectDialog::updateDetails() {
+	const auto *server = static_cast< ServerItem * >(qtwServers->currentItem());
+	if (!server || server->qsHostname.isEmpty()) {
+		m_details->display(tr("Servers"), QString(), tr("Select a server to see its details."));
+		return;
+	}
+	QString host = server->qsHostname;
+	if (host.contains(QLatin1Char(':')) && !host.startsWith(QLatin1Char('['))) {
+		host = QStringLiteral("[%1]").arg(host);
+	}
+	QStringList lines;
+	if (server->uiRecv) {
+		lines << tr("Users   %1 / %2").arg(server->uiUsers).arg(server->uiMaxUsers)
+			  << tr("Latency   %1 ms").arg(server->uiPing);
+	}
+	if (!server->qsCountry.isEmpty()) {
+		lines << server->qsCountry;
+	}
+	m_details->display(server->qsName, QStringLiteral("%1:%2").arg(host).arg(server->usPort), lines.join(QStringLiteral("\n\n")),
+					   m_details->profile(*Global::get().db, server->qsHostname, server->usPort));
 }
 
 ConnectDialog::~ConnectDialog() {
+	// ServerView deletes its selected items during child teardown, after this
+	// derived dialog has been destroyed. Stop selection callbacks while it is alive.
+	disconnect(qtwServers, nullptr, this, nullptr);
 #ifdef USE_ZEROCONF
 	if (bAllowZeroconf && Global::get().zeroconf && Global::get().zeroconf->isOk()) {
 		Global::get().zeroconf->stopBrowser();
@@ -1160,31 +1419,68 @@ ConnectDialog::~ConnectDialog() {
 }
 
 void ConnectDialog::accept() {
+	chooseServer(false);
+}
+
+void ConnectDialog::chooseServer(bool admin) {
 	ServerItem *si = static_cast< ServerItem * >(qtwServers->currentItem());
 	if (!si || si->qsHostname.isEmpty()) {
 		qWarning() << "Invalid server";
 		return;
 	}
 
-	qsPassword = si->qsPassword;
-	qsServer   = si->qsHostname;
-	usPort     = si->usPort;
-
-	if (si->qsUsername.isEmpty()) {
-		bool ok;
-		QString defUserName = QInputDialog::getText(this, tr("Connecting to %1").arg(si->qsName), tr("Enter username"),
-													QLineEdit::Normal, Global::get().s.qsUsername, &ok)
-								  .trimmed();
-		if (!ok)
+	const QString selectedName = si->qsName;
+	qsServer                   = si->qsHostname;
+	usPort                     = si->usPort;
+	qsPassword.clear();
+	if (admin) {
+		qsUsername = QStringLiteral("SuperUser");
+		bool ok    = false;
+		qsPassword =
+			QInputDialog::getText(this, tr("Sign in as SuperUser"), tr("Password for %1").arg(qsServer.toHtmlEscaped()),
+								  QLineEdit::Password, {}, &ok);
+		if (!ok || qsPassword.isEmpty())
 			return;
-		Global::get().s.qsUsername = si->qsUsername = defUserName;
+	} else {
+		const auto profiles = LocalProfiles::get();
+		if (!profiles.valid) {
+			QMessageBox::warning(this, tr("Profiles"),
+								 tr("Could not read your profiles. Restore the profile file before connecting."));
+			return;
+		}
+		qsUsername = profiles.current().name;
+		// Legacy password fields could hold a user password. Never reuse one with another identity.
+		if (!Global::get().s.bSuppressIdentity && profiles.current().original() && !qsUsername.isEmpty()
+			&& si->qsUsername == qsUsername && Global::get().db->serverPassword(qsServer, usPort).isEmpty())
+			qsPassword = si->qsPassword;
+		if (qsUsername.isEmpty() && m_details && m_details->profileBar) {
+			m_details->profileBar->editProfileRequested();
+			qsUsername = LocalProfiles::get().current().name;
+		} else if (qsUsername.isEmpty()) {
+			bool ok = false;
+			qsUsername =
+				QInputDialog::getText(this, tr("Your profile"), tr("Username"), QLineEdit::Normal, {}, &ok).trimmed();
+			if (!ok || qsUsername.isEmpty() || qsUsername.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0)
+				return;
+			auto updated                         = profiles;
+			updated.entries[updated.active].name = qsUsername;
+			if (!updated.save()) {
+				QMessageBox::warning(this, tr("Profiles"), tr("Could not save your profile."));
+				return;
+			}
+		}
 	}
 
-	qsUsername = si->qsUsername;
-
-	Global::get().s.qsLastServer = si->qsName;
-
-	QDialog::accept();
+	if (qsUsername.isEmpty() || !usPort) {
+		return;
+	}
+	Global::get().s.qsLastServer = selectedName;
+	if (m_details) {
+		qtPingTick->stop();
+		emit serverChosen();
+	} else {
+		QDialog::accept();
+	}
 }
 
 void ConnectDialog::OnSortChanged(int logicalIndex, Qt::SortOrder) {
@@ -1222,14 +1518,14 @@ void ConnectDialog::on_qaFavoriteAddNew_triggered() {
 		qtwServers->siFavorite->addServerItem(si);
 		qtwServers->setCurrentItem(si);
 		startDns(si);
-		qdbbButtonBox->button(QDialogButtonBox::Ok)->setFocus();
+		connectButton()->setFocus();
 	}
 	delete cde;
 }
 
 void ConnectDialog::on_qaFavoriteEdit_triggered() {
 	ServerItem *si = static_cast< ServerItem * >(qtwServers->currentItem());
-	if (!si || (si->itType != ServerItem::FavoriteType))
+	if (!si || si->bParent || (si->itType != ServerItem::FavoriteType))
 		return;
 
 	QString host;
@@ -1277,7 +1573,7 @@ void ConnectDialog::on_qaFavoriteEdit_triggered() {
 
 void ConnectDialog::on_qaFavoriteRemove_triggered() {
 	ServerItem *si = static_cast< ServerItem * >(qtwServers->currentItem());
-	if (!si || (si->itType != ServerItem::FavoriteType))
+	if (!si || si->bParent || (si->itType != ServerItem::FavoriteType))
 		return;
 
 	stopDns(si);
@@ -1360,22 +1656,20 @@ void ConnectDialog::on_qtwServers_itemDoubleClicked(QTreeWidgetItem *item, int) 
 void ConnectDialog::on_qtwServers_currentItemChanged(QTreeWidgetItem *item, QTreeWidgetItem *) {
 	ServerItem *si = static_cast< ServerItem * >(item);
 
-	if (si->siParent == qtwServers->siFavorite) {
-		qpbEdit->setEnabled(true);
-	} else {
-		qpbEdit->setEnabled(false);
+	qpbEdit->setEnabled(si && !si->bParent && si->siParent == qtwServers->siFavorite);
+	connectButton()->setEnabled(si && si->siParent && !si->qsHostname.isEmpty());
+	if (m_details && m_details->more) m_details->more->setEnabled(connectButton()->isEnabled());
+	if (si) {
+		bLastFound = true;
 	}
-
-	bool hasParent   = si->siParent != nullptr;
-	bool hasHostname = !si->qsHostname.isEmpty();
-	qdbbButtonBox->button(QDialogButtonBox::Ok)->setEnabled(hasParent && hasHostname);
-
-	bLastFound = true;
+	if (m_details) {
+		updateDetails();
+	}
 }
 
 void ConnectDialog::on_qtwServers_itemExpanded(QTreeWidgetItem *item) {
 	if (qtwServers->siPublic && item == qtwServers->siPublic) {
-		if (!Global::get().s.bPingServersDialogViewed) {
+		if (!m_details && !Global::get().s.bPingServersDialogViewed) {
 			// Ask the user for consent to ping the servers. If the user does
 			// not give consent, disable the public server list and return.
 			int result = QMessageBox::question(
@@ -1393,7 +1687,7 @@ void ConnectDialog::on_qtwServers_itemExpanded(QTreeWidgetItem *item) {
 				return;
 			}
 		}
-		qgbSearch->setVisible(true);
+		qgbSearch->setVisible(!m_details);
 		initList();
 		fillList();
 	}
@@ -1519,6 +1813,14 @@ void ConnectDialog::timeTick() {
 	if (!bLastFound && !Global::get().s.qsLastServer.isEmpty()) {
 		QList< QTreeWidgetItem * > items =
 			qtwServers->findItems(Global::get().s.qsLastServer, Qt::MatchExactly | Qt::MatchRecursive);
+		// A public listing can share a name with a saved server. Never
+		// auto-connect to a directory entry matched solely by its label.
+		if (m_details && bAutoConnect && Global::get().s.bAutoConnect) {
+			items.removeIf([](QTreeWidgetItem *item) {
+				const auto *server = static_cast< ServerItem * >(item);
+				return server->bParent || server->itType == ServerItem::PublicType;
+			});
+		}
 		if (!items.isEmpty()) {
 			bLastFound = true;
 			qtwServers->setCurrentItem(items.at(0));
@@ -1574,6 +1876,9 @@ void ConnectDialog::timeTick() {
 		si = hover;
 	}
 
+	if (si && (si->bParent || (si->itType == ServerItem::PublicType && !Global::get().s.bPingServersDialogViewed))) {
+		si = nullptr;
+	}
 	if (si) {
 		QString hostname    = si->qsHostname.toLower();
 		unsigned short port = si->usPort;
@@ -1613,13 +1918,16 @@ void ConnectDialog::timeTick() {
 		} while (si->qlAddresses.isEmpty() || !expanded);
 	}
 
+	if (si->itType == ServerItem::PublicType && !Global::get().s.bPingServersDialogViewed) {
+		return;
+	}
 	for (const ServerAddress &addr : si->qlAddresses) {
 		sendPing(addr.host.toAddress(), addr.port, si->m_version);
 	}
 }
 
 void ConnectDialog::filterPublicServerList() const {
-	if (!Global::get().s.bDisablePublicList) {
+	if (qtwServers->siPublic && !Global::get().s.bDisablePublicList) {
 		for (ServerItem *const si : qtwServers->siPublic->qlChildren) {
 			filterServer(si);
 		}
@@ -1627,15 +1935,21 @@ void ConnectDialog::filterPublicServerList() const {
 }
 
 void ConnectDialog::filterServer(ServerItem *const si) const {
-	if (!si->qsName.contains(qsSearchServername, Qt::CaseInsensitive)) {
+	if (!si->qsName.contains(qsSearchServername, Qt::CaseInsensitive)
+		&& !(m_details && si->qsHostname.contains(qsSearchServername, Qt::CaseInsensitive))) {
 		si->setHidden(true);
 		return;
 	}
-	if (qsSearchLocation != QLatin1String("all")) {
+	if (!m_details && qsSearchLocation != QLatin1String("all")) {
 		if (qsSearchLocation != si->qsCountry && qsSearchLocation != si->qsContinentCode) {
 			si->setHidden(true);
 			return;
 		}
+	}
+	// The main browser includes entries with no users or no ping response.
+	if (m_details) {
+		si->setHidden(false);
+		return;
 	}
 	if (Global::get().s.ssFilter == Settings::ShowReachable && si->dPing == 0.0) {
 		si->setHidden(true);
@@ -1665,7 +1979,7 @@ void ConnectDialog::addCountriesToSearchLocation() const {
 }
 
 void ConnectDialog::startDns(ServerItem *si) {
-	if (!bAllowHostLookup) {
+	if (!bAllowHostLookup || (si->itType == ServerItem::PublicType && !Global::get().s.bPingServersDialogViewed)) {
 		return;
 	}
 
@@ -1892,13 +2206,21 @@ void ConnectDialog::udpReply() {
 }
 
 void ConnectDialog::fetched(QByteArray xmlData, QUrl, QMap< QString, QString > headers) {
-	if (xmlData.isNull()) {
-		QMessageBox::warning(this, QLatin1String("Mumble"), tr("Failed to fetch server list"), QMessageBox::Ok);
+	QDomDocument doc;
+	if (xmlData.isEmpty() || !doc.setContent(xmlData)) {
+		bPublicInit = false;
+		if (m_details) {
+			m_details->directoryAction->setText(tr("Retry public server list"));
+			m_details->directoryAction->show();
+		} else {
+			QMessageBox::warning(this, QLatin1String("Mumble"), tr("Failed to fetch server list"), QMessageBox::Ok);
+		}
 		return;
 	}
-
-	QDomDocument doc;
-	doc.setContent(xmlData);
+	bPublicInit = true;
+	if (m_details) {
+		updateDirectoryAction();
+	}
 
 	qlPublicServers.clear();
 	qsUserCountry       = headers.value(QLatin1String("Geo-Country"));
@@ -1933,8 +2255,18 @@ void ConnectDialog::fetched(QByteArray xmlData, QUrl, QMap< QString, QString > h
 }
 
 void ConnectDialog::on_qleSearchServername_textChanged(const QString &searchServername) {
-	qsSearchServername = searchServername;
-	filterPublicServerList();
+	qsSearchServername = searchServername.trimmed();
+	if (m_details) {
+		for (auto *server : qlItems) {
+			filterServer(server);
+		}
+		const auto *selected = qtwServers->currentItem();
+		if (selected && selected->isHidden()) {
+			qtwServers->setCurrentItem(nullptr);
+		}
+	} else {
+		filterPublicServerList();
+	}
 }
 
 void ConnectDialog::on_qcbSearchLocation_currentIndexChanged(int searchLocationIndex) {

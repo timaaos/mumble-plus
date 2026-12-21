@@ -11,6 +11,13 @@
 #	pragma GCC diagnostic ignored "-Wold-style-cast"
 #endif
 
+#include "LocalProfiles.h"
+#include "ProfileArchive.h"
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSaveFile>
 #include "Cert.h"
 
 #include "Accessibility.h"
@@ -199,7 +206,7 @@ void CertWizard::showPage(int pageid) {
 
 void CertWizard::initializePage(int id) {
 	if (id == 0) {
-		kpCurrent = kpNew = Global::get().s.kpCertificate;
+		kpCurrent = kpNew = LocalProfiles::get().current().certificate;
 
 		if (validateCert(kpCurrent)) {
 			qrbQuick->setEnabled(false);
@@ -299,7 +306,16 @@ bool CertWizard::validateCurrentPage() {
 		kpNew = imp;
 	}
 	if (currentPage() == qwpFinish) {
-		Global::get().s.kpCertificate = kpNew;
+		auto profiles = LocalProfiles::get();
+		if (profiles.current().original()) {
+			Global::get().s.kpCertificate = kpNew;
+		} else {
+			profiles.entries[profiles.active].certificate = kpNew;
+			if (!profiles.save()) {
+				QMessageBox::warning(this, tr("Certificate"), tr("Could not save the profile certificate."));
+				return false;
+			}
+		}
 	}
 	return QWizard::validateCurrentPage();
 }
@@ -504,7 +520,58 @@ Settings::KeyPair CertWizard::importCert(QByteArray data, const QString &pw) {
 	return kp;
 }
 
+void CertWizard::exportProfile(QWidget *parent, const LocalProfile &profile) {
+	const auto &name = profile.name;
+	QDialog dialog(parent);
+	dialog.setWindowTitle(tr("Export profile"));
+	QFormLayout layout(&dialog);
+	QLabel note(tr("This backup includes your name, avatar, bio and private key. Keep it private. "
+				   "Leave both fields empty only if you want an unprotected file."));
+	note.setTextFormat(Qt::PlainText);
+	note.setWordWrap(true);
+	note.setMinimumWidth(320);
+	layout.addRow(&note);
+	QLineEdit password, confirmation;
+	password.setEchoMode(QLineEdit::Password);
+	confirmation.setEchoMode(QLineEdit::Password);
+	layout.addRow(tr("Password"), &password);
+	layout.addRow(tr("Confirm password"), &confirmation);
+	QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+	layout.addRow(&buttons);
+	auto validate = [&]() {
+		buttons.button(QDialogButtonBox::Save)->setEnabled(password.text() == confirmation.text()
+														  && !password.text().contains(QChar::Null));
+	};
+	connect(&password, &QLineEdit::textChanged, &dialog, validate);
+	connect(&confirmation, &QLineEdit::textChanged, &dialog, validate);
+	connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	QString stem = name.left(64);
+	stem.replace(QRegularExpression(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"));
+	QFileDialog picker(parent, tr("Export profile"));
+	picker.setAcceptMode(QFileDialog::AcceptSave);
+	picker.setNameFilter(tr("Mumble profile (*.p12 *.pfx)"));
+	picker.setDefaultSuffix(QStringLiteral("p12"));
+	picker.selectFile(QStringLiteral("Mumble-%1.p12").arg(stem));
+	if (picker.exec() != QDialog::Accepted || picker.selectedFiles().isEmpty())
+		return;
+	const QByteArray data = ProfileArchive::encode(profile, password.text());
+	QSaveFile file(picker.selectedFiles().first());
+	if (data.isEmpty() || !file.open(QIODevice::WriteOnly)
+		|| !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+		|| file.write(data) != data.size() || !file.commit()) {
+		QMessageBox::warning(parent, tr("Export profile"), tr("Could not save the profile. Check the file location and try again."));
+	}
+}
+
 QByteArray CertWizard::exportCert(const Settings::KeyPair &kp) {
+	return exportCert(kp, QString());
+}
+
+QByteArray CertWizard::exportCert(const Settings::KeyPair &kp, const QString &password) {
 	X509 *x509            = nullptr;
 	EVP_PKEY *pkey        = nullptr;
 	PKCS12 *pkcs          = nullptr;
@@ -545,7 +612,8 @@ QByteArray CertWizard::exportCert(const Settings::KeyPair &kp) {
 					sk_X509_push(certs, c);
 			}
 
-			pkcs = PKCS12_create(SSL_STRING(""), SSL_STRING("Mumble Identity"), pkey, x509, certs, -1, -1, 0, 0, 0);
+			pkcs = PKCS12_create(password.toUtf8().data(), SSL_STRING("Mumble Identity"), pkey, x509, certs,
+								 NID_aes_256_cbc, NID_aes_256_cbc, 0, 0, 0);
 			if (pkcs) {
 				long size;
 				mem = BIO_new(BIO_s_mem());

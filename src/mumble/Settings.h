@@ -428,6 +428,8 @@ struct Settings {
 	ChannelDrag ceUserDrag               = Move;
 	bool bMinimalView                    = false;
 	bool bHideFrame                      = false;
+	bool bCustomTitleBar                 = true;
+	bool bSidebarLayout                  = true;
 	AlwaysOnTopBehaviour aotbAlwaysOnTop = OnTopNever;
 	QuitBehavior quitBehavior            = QuitBehavior::ALWAYS_ASK;
 	bool bEnableDeveloperMenu            = false;
@@ -585,6 +587,7 @@ struct Settings {
 
 	void save(const QString &path) const;
 	void save() const;
+	QString profileStorePath() const { return (settingsLocation.isEmpty() ? findSettingsLocation() : settingsLocation) + QStringLiteral(".profiles"); }
 
 	void load(const QString &path, bool skipSettingsBackupPrompt = false);
 	void load(bool skipSettingsBackupPrompt = false);

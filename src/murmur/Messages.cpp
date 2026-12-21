@@ -575,6 +575,12 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 	// Send synchronisation packet
 	MumbleProto::ServerSync mpss;
 	mpss.set_session(uSource->uiSession);
+	if (msg.request_server_description() && !Meta::mp->serverDescription.isEmpty()) {
+		mpss.set_server_description(Meta::mp->serverDescription.toStdString());
+	}
+	if (msg.request_server_avatar() && !Meta::mp->serverAvatar.isEmpty()) {
+		mpss.set_server_avatar(Meta::mp->serverAvatar.toStdString());
+	}
 	if (!qsWelcomeText.isEmpty())
 		mpss.set_welcome_text(u8(qsWelcomeText));
 	mpss.set_max_bandwidth(static_cast< unsigned int >(iMaxBandwidth));

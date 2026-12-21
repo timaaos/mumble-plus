@@ -162,12 +162,12 @@ Build support for OSS.
 ### overlay
 
 Build overlay.
-(Default: ${client})
+(Default: OFF)
 
 ### overlay-xcompile
 
 Build 32 bit overlay library, necessary for the overlay to work with 32 bit processes.
-(Default: ${client})
+(Default: OFF)
 
 ### packaging
 
@@ -278,6 +278,11 @@ Try to query install paths from pkgconf - this is incompatible to using CMAKE_IN
 
 Allow using compile-time timestamps
 (Default: ON)
+
+### video
+
+Build local screen, window and camera previews (requires Qt 6.6 Multimedia).
+(Default: OFF)
 
 ### warnings-as-errors
 

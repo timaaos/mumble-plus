@@ -181,6 +181,9 @@ AudioOutputSample::~AudioOutputSample() {
 }
 
 SoundFile *AudioOutputSample::loadSndfile(const QString &filename) {
+	if (filename.trimmed().isEmpty()) {
+		return nullptr;
+	}
 	SoundFile *sf;
 
 	// Create the filehandle and do a quick check if everything is ok

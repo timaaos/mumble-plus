@@ -15,7 +15,7 @@ class ServerInformation : public QDialog, private Ui::ServerInformation {
 	Q_DISABLE_COPY(ServerInformation)
 
 public:
-	ServerInformation(QWidget *parent = nullptr);
+	ServerInformation(QWidget *parent = nullptr, const QString &description = {});
 
 	void updateFields();
 

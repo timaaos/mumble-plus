@@ -1,0 +1,58 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/themes/Catppuccin">
+    <file alias="Latte.qss">Palettes/Catppuccin/Latte.qss</file>
+    <file alias="OSX Latte.qss">Palettes/Catppuccin/OSX Latte.qss</file>
+    <file alias="Latte.svg">Palettes/Catppuccin/Latte.svg</file>
+    <file alias="Frappe.qss">Palettes/Catppuccin/Frappe.qss</file>
+    <file alias="OSX Frappe.qss">Palettes/Catppuccin/OSX Frappe.qss</file>
+    <file alias="Frappe.svg">Palettes/Catppuccin/Frappe.svg</file>
+    <file alias="Macchiato.qss">Palettes/Catppuccin/Macchiato.qss</file>
+    <file alias="OSX Macchiato.qss">Palettes/Catppuccin/OSX Macchiato.qss</file>
+    <file alias="Macchiato.svg">Palettes/Catppuccin/Macchiato.svg</file>
+    <file alias="Mocha.qss">Palettes/Catppuccin/Mocha.qss</file>
+    <file alias="OSX Mocha.qss">Palettes/Catppuccin/OSX Mocha.qss</file>
+    <file alias="Mocha.svg">Palettes/Catppuccin/Mocha.svg</file>
+    <file alias="theme.ini">Palettes/Catppuccin/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Dracula">
+    <file alias="Dark.qss">Palettes/Dracula/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Dracula/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Dracula/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Dracula/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Discord">
+    <file alias="Dark.qss">Palettes/Discord/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Discord/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Discord/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Discord/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Gruvbox">
+    <file alias="Dark.qss">Palettes/Gruvbox/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Gruvbox/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Gruvbox/Dark.svg</file>
+    <file alias="Light.qss">Palettes/Gruvbox/Light.qss</file>
+    <file alias="OSX Light.qss">Palettes/Gruvbox/OSX Light.qss</file>
+    <file alias="Light.svg">Palettes/Gruvbox/Light.svg</file>
+    <file alias="theme.ini">Palettes/Gruvbox/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Solarized">
+    <file alias="Dark.qss">Palettes/Solarized/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Solarized/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Solarized/Dark.svg</file>
+    <file alias="Light.qss">Palettes/Solarized/Light.qss</file>
+    <file alias="OSX Light.qss">Palettes/Solarized/OSX Light.qss</file>
+    <file alias="Light.svg">Palettes/Solarized/Light.svg</file>
+    <file alias="theme.ini">Palettes/Solarized/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Nord">
+    <file alias="Dark.qss">Palettes/Nord/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Nord/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Nord/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Nord/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Default">
+    <file alias="Dark.preview.svg">Palettes/Classic/Dark.svg</file>
+    <file alias="Lite.preview.svg">Palettes/Classic/Lite.svg</file>
+  </qresource>
+</RCC>

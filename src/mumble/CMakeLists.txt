@@ -16,6 +16,7 @@ include(qt-utils)
 include(install-library)
 
 option(update "Check for updates by default." ON)
+option(video "Build local screen, window and camera previews (requires Qt 6.6 Multimedia)." OFF)
 
 option(translations "Include languages other than English." ON)
 option(bundle-qt-translations "Bundle Qt's translations as well" ${static}) 
@@ -127,6 +128,19 @@ set(MUMBLE_SOURCES
 	"Cert.h"
 	"Cert.ui"
 	"ChannelFilterMode.h"
+	"Avatar.cpp"
+	"Avatar.h"
+	"ChannelSidebar.cpp"
+	"ChannelSidebar.h"
+	"CompactDivider.h"
+	"ProfileDialog.cpp"
+	"ProfileArchive.cpp"
+	"ProfileArchive.h"
+	"LocalProfiles.cpp"
+	"LocalProfiles.h"
+	"PanelStyle.h"
+	"ChatImages.h"
+	"ProfileDialog.h"
 	"ClientUser.cpp"
 	"ClientUser.h"
 	"ConfigDialog.cpp"
@@ -137,6 +151,8 @@ set(MUMBLE_SOURCES
 	"ConnectDialog.cpp"
 	"ConnectDialogEdit.ui"
 	"ConnectDialog.h"
+	"ServerDetails.h"
+	"ServerProfile.h"
 	"ConnectDialog.ui"
 	"QuitBehavior.h"
 	"CustomElements.cpp"
@@ -175,6 +191,8 @@ set(MUMBLE_SOURCES
 	"LookConfig.h"
 	"LookConfig.ui"
 	"MainWindow.cpp"
+	"TitleBar.cpp"
+	"TitleBar.h"
 	"MainWindow.h"
 	"MainWindow.ui"
 	"Markdown.cpp"
@@ -248,8 +266,11 @@ set(MUMBLE_SOURCES
 	"TextMessage.h"
 	"TextMessage.ui"
 	"TextToSpeech.h"
+	"ThemeGallery.h"
 	"ThemeInfo.cpp"
 	"ThemeInfo.h"
+	"SkinColors.cpp"
+	"SkinColors.h"
 	"Themes.cpp"
 	"Themes.h"
 	"Tokens.cpp"
@@ -344,6 +365,7 @@ set(MUMBLE_EXE_SOURCES
 
 	"mumble.qrc"
 	"${CMAKE_SOURCE_DIR}/themes/DefaultTheme.qrc"
+	"${CMAKE_SOURCE_DIR}/themes/PaletteThemes.qrc"
 )
 
 add_library(smallft STATIC "${3RDPARTY_DIR}/smallft/smallft.cpp")
@@ -359,6 +381,14 @@ add_custom_command(
 list(APPEND MUMBLE_EXE_SOURCES "${CMAKE_BINARY_DIR}/mumble_flags.qrc")
 
 add_library(mumble_client_lib STATIC ${MUMBLE_SOURCES})
+if(video)
+	find_package("Qt6" 6.6 COMPONENTS Multimedia MultimediaWidgets REQUIRED)
+	target_sources(mumble_client_lib PRIVATE "VideoPreview.cpp" "VideoPreview.h")
+	target_link_libraries(mumble_client_lib PUBLIC Qt6::Multimedia Qt6::MultimediaWidgets)
+	target_compile_definitions(mumble_client_lib PUBLIC "USE_VIDEO")
+endif()
+find_package(GIF 5.1 REQUIRED)
+target_link_libraries(mumble_client_lib PUBLIC GIF::GIF)
 target_link_libraries(mumble_client_lib PUBLIC smallft)
 target_link_libraries(mumble_client_lib PUBLIC ipcutils)
 

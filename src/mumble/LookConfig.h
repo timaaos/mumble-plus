@@ -48,7 +48,7 @@ public slots:
 	void qbBackgroundColor_clicked();
 
 private:
-	/// Reload themes combobox and select given configuredStyle in it
+	/// Populate both theme galleries
 	void reloadThemes();
 
 	/// Timer to prevent change event floods from triggering theme reloads

@@ -10,6 +10,7 @@
 #include "Log.h"
 #include "MainWindow.h"
 #include "ServerHandler.h"
+#include "SkinColors.h"
 #include "UserModel.h"
 #include "VolumeSliderWidgetAction.h"
 #include "Global.h"
@@ -18,6 +19,7 @@
 #include <QtGui/QHelpEvent>
 #include <QtGui/QPainter>
 #include <QtWidgets/QWhatsThis>
+#include <QToolTip>
 
 UserDelegate::UserDelegate(QObject *p) : QStyledItemDelegate(p) {
 }
@@ -26,6 +28,15 @@ void UserDelegate::adjustIcons(int iconTotalDimension, int iconIconPadding, int 
 	m_iconTotalDimension = iconTotalDimension;
 	m_iconIconPadding    = iconIconPadding;
 	m_iconIconDimension  = iconIconDimension;
+}
+
+QSize UserDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const {
+	QSize size = QStyledItemDelegate::sizeHint(option, index);
+	if (!Global::get().s.bMinimalView) {
+		size.setHeight(qMax(36, size.height() + 6));
+		size.rwidth() += 34;
+	}
+	return size;
 }
 
 void UserDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const {
@@ -68,9 +79,28 @@ void UserDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, 
 	// resize rect to exclude the icons
 	o.rect = option.rect.adjusted(0, 0, static_cast< int >(-m_iconTotalDimension * ql.count()), 0);
 
-	// draw icon
-	QRect decorationRect = style->subElementRect(QStyle::SE_ItemViewItemDecoration, &o, o.widget);
-	o.icon.paint(painter, decorationRect, o.decorationAlignment, iconMode, QIcon::On);
+	const QVariant server = index.data(UserModel::ServerRole);
+	QVariant avatar = Global::get().s.bMinimalView ? QVariant() : index.data(UserModel::AvatarRole);
+	if (server.isValid()) {
+		o.text = server.toString();
+		o.font.setBold(true);
+		o.fontMetrics = QFontMetrics(o.font);
+		avatar = QVariant::fromValue((Global::get().sh && !Global::get().sh->serverAvatar.isNull()
+			? Global::get().sh->serverAvatar
+			: SkinColors::serverBadge(o.text)));
+		QIcon(QLatin1String("skin:Information_icon.svg")).paint(painter, QRect(option.rect.right() - 23, option.rect.center().y() - 10, 20, 20));
+		o.rect.adjust(0, 0, -28, 0);
+	}
+	if (avatar.isValid()) {
+		const QRect square(o.rect.left() + 2, o.rect.top() + (o.rect.height() - 28) / 2, 28, 28);
+		avatar.value< QIcon >().paint(painter, square);
+		o.rect.adjust(34, 0, 0, 0);
+		o.features.setFlag(QStyleOptionViewItem::HasDecoration, false);
+		o.icon = QIcon();
+	} else {
+		const QRect decorationRect = style->subElementRect(QStyle::SE_ItemViewItemDecoration, &o, o.widget);
+		o.icon.paint(painter, decorationRect, o.decorationAlignment, iconMode, QIcon::On);
+	}
 
 	// draw text
 	QRect textRect   = style->subElementRect(QStyle::SE_ItemViewItemText, &o, o.widget);
@@ -80,7 +110,7 @@ void UserDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, 
 						colorRole);
 
 	// draw icons to original rect
-	const QRect ps     = QRect(option.rect.right() - (static_cast< int >(ql.size() * m_iconTotalDimension)),
+	const QRect ps     = QRect(option.rect.right() - (server.isValid() ? 28 : 0) - (static_cast< int >(ql.size() * m_iconTotalDimension)),
                            option.rect.y(), static_cast< int >(ql.size() * m_iconTotalDimension), option.rect.height());
 	const int iconPosY = (option.rect.height() / 2) - (m_iconIconDimension / 2);
 
@@ -103,7 +133,12 @@ bool UserDelegate::helpEvent(QHelpEvent *evt, QAbstractItemView *view, const QSt
 		QVariant data                    = m->data(firstColumnIdx);
 		QList< QVariant > iconList       = data.toList();
 		const auto offset                = static_cast< int >(iconList.size() * -m_iconTotalDimension);
-		const int firstIconPos           = option.rect.topRight().x() + offset;
+		const bool server = index.data(UserModel::ServerRole).isValid();
+		if (server && evt->pos().x() >= option.rect.right() - 28) {
+			QToolTip::showText(evt->globalPos(), tr("Server information"), view);
+			return true;
+		}
+		const int firstIconPos = option.rect.topRight().x() + offset - (server ? 28 : 0);
 
 		if (evt->pos().x() >= firstIconPos) {
 			return QStyledItemDelegate::helpEvent(evt, view, option, firstColumnIdx);
@@ -128,7 +163,7 @@ void UserView::adjustIcons() {
 	// Calculate the icon size for status icons based on font size
 	// This should automaticially adjust size when the user has
 	// display scaling enabled
-	m_iconTotalDimension  = QFontMetrics(font()).height();
+	m_iconTotalDimension = qMax(Global::get().s.bMinimalView ? 0 : 22, QFontMetrics(font()).height());
 	int iconIconPadding   = 1;
 	int iconIconDimension = m_iconTotalDimension - (2 * iconIconPadding);
 	m_userDelegate->adjustIcons(m_iconTotalDimension, iconIconPadding, iconIconDimension);
@@ -169,7 +204,12 @@ void UserView::mouseReleaseEvent(QMouseEvent *evt) {
 		// the negative width of a icon's width (which it is initialized to here). For
 		// every icon that is displayed to the right of the comment icon, we have to subtract
 		// m_iconTotalDimension once.
-		int commentIconPxOffset = -m_iconTotalDimension;
+		const bool server = idx.data(UserModel::ServerRole).isValid();
+		if (server && clickPosition.x() >= visualRect(idx).right() - 28) {
+			Global::get().mw->qaServerInformation->trigger();
+			return;
+		}
+		int commentIconPxOffset = -m_iconTotalDimension - (server ? 28 : 0);
 		bool hasComment         = false;
 
 		if (clientUser && !clientUser->qbaCommentHash.isEmpty()) {
@@ -223,7 +263,7 @@ void UserView::mouseReleaseEvent(QMouseEvent *evt) {
 			if ((clickPosition.x() >= commentIconPxPos)
 				&& (clickPosition.x() <= (commentIconPxPos + m_iconTotalDimension))) {
 				// Clicked comment icon
-				QString str = userModel->data(idx, Qt::ToolTipRole).toString();
+				QString str = userModel->data(idx, UserModel::CommentRole).toString();
 				if (str.isEmpty()) {
 					userModel->bClicked = true;
 				} else {

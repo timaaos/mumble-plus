@@ -41,6 +41,8 @@ public:
 
 		/// Default QSS file for the style
 		QFileInfo defaultQss;
+		/// Optional local thumbnail for theme selection.
+		QFileInfo preview;
 		/// Platform specific QSS files available
 		QMap< QString, QFileInfo > qssFiles;
 	};

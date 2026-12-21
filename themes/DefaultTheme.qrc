@@ -43,6 +43,7 @@
     <file alias="mumble.ico">Default/mumble.ico</file>
     <file alias="mumble.osx.png">Default/mumble.osx.png</file>
     <file alias="mumble.png">Default/mumble.png</file>
+    <file alias="title-mark.svg">Default/title-mark.svg</file>
     <file alias="mumble.svg">Default/mumble.svg</file>
     <file alias="muted_local.svg">Default/muted_local.svg</file>
     <file alias="muted_self.svg">Default/muted_self.svg</file>

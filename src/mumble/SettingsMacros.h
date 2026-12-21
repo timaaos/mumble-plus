@@ -156,6 +156,8 @@
 	PROCESS(ui, LOCK_LAYOUT_KEY, bLockLayout)                                    \
 	PROCESS(ui, MINIMAL_VIEW_KEY, bMinimalView)                                  \
 	PROCESS(ui, HIDE_FRAME_KEY, bHideFrame)                                      \
+	PROCESS(ui, CUSTOM_TITLE_BAR_KEY, bCustomTitleBar)                           \
+	PROCESS(ui, SIDEBAR_LAYOUT_KEY, bSidebarLayout)                              \
 	PROCESS(ui, DISPLAY_USERS_BEFORE_CHANNELS, bUserTop)                         \
 	PROCESS(ui, WINDOW_GEOMETRY_KEY, qbaMainWindowGeometry)                      \
 	PROCESS(ui, WINDOW_GEOMETRY_MINIMAL_VIEW_KEY, qbaMinimalViewGeometry)        \

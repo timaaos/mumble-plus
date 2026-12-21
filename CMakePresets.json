@@ -1,0 +1,69 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "linux-dev",
+      "displayName": "Linux client and server development",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-dev",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+        "CMAKE_UNITY_BUILD": false,
+        "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/mumble_dependency_provider.cmake",
+        "client": true,
+        "video": true,
+        "server": true,
+        "tests": true,
+        "online-tests": false,
+        "database-sqlite-tests": true,
+        "database-mysql-tests": false,
+        "database-postgresql-tests": false,
+        "enable-sqlite": true,
+        "enable-mysql": false,
+        "enable-postgresql": false,
+        "overlay": false,
+        "overlay-xcompile": false,
+        "plugins": false,
+        "ice": false,
+        "zeroconf": false,
+        "speechd": false,
+        "jackaudio": false,
+        "portaudio": false,
+        "lto": false,
+        "warnings-as-errors": true
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "linux-dev",
+      "configurePreset": "linux-dev"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "linux-dev",
+      "configurePreset": "linux-dev",
+      "environment": {
+        "QT_QPA_PLATFORM": "offscreen"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ]
+}

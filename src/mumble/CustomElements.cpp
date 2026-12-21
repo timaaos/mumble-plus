@@ -4,6 +4,9 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "CustomElements.h"
+#include "ChatImages.h"
+#include "widgets/ResponsiveImageDialog.h"
+#include <QMouseEvent>
 
 #include "ClientUser.h"
 #include "Log.h"
@@ -21,6 +24,23 @@
 #include <QtWidgets/QScrollBar>
 
 LogTextBrowser::LogTextBrowser(QWidget *p) : QTextBrowser(p) {
+}
+
+void LogTextBrowser::mouseReleaseEvent(QMouseEvent *event) {
+	if (event->button() == Qt::LeftButton && !textCursor().hasSelection()) {
+		const QPoint offset(horizontalScrollBar()->value(), verticalScrollBar()->value());
+		const auto name = document()->documentLayout()->imageAt(event->position() + offset);
+		if (!name.isEmpty()) {
+			const auto picture = ChatImages::image(*document(), name);
+			if (!picture.isNull()) {
+				event->accept();
+				ResponsiveImageDialog dialog(QPixmap::fromImage(picture), this);
+				dialog.exec();
+				return;
+			}
+		}
+	}
+	QTextBrowser::mouseReleaseEvent(event);
 }
 
 int LogTextBrowser::getLogScroll() {
@@ -118,7 +138,7 @@ ChatbarTextEdit::ChatbarTextEdit(QWidget *p) : QTextEdit(p), iHistoryIndex(-1) {
 }
 
 QSize ChatbarTextEdit::minimumSizeHint() const {
-	return QSize(0, fontMetrics().height());
+	return QSize(0, qMax(minimumHeight(), fontMetrics().height()));
 }
 
 QSize ChatbarTextEdit::sizeHint() const {
@@ -134,6 +154,10 @@ QSize ChatbarTextEdit::sizeHint() const {
 
 void ChatbarTextEdit::resizeEvent(QResizeEvent *e) {
 	QTextEdit::resizeEvent(e);
+	const int inset = qMax(0, (minimumHeight() - fontMetrics().height() - 12) / 2);
+	if (viewportMargins().top() != inset) {
+		setViewportMargins(0, inset, 0, 0);
+	}
 	QTimer::singleShot(0, this, SLOT(doScrollbar()));
 
 	if (bDefaultVisible) {

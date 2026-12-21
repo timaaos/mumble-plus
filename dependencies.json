@@ -1,6 +1,11 @@
 {
 	"dependencies": [
 		{
+			"name": "GIF",
+			"website": "https://giflib.sourceforge.net/",
+			"license": "MIT"
+		},
+		{
 			"name": "ALSA",
 			"website": "https://alsa-project.org",
 			"license": "LGPL-2.1-only"
@@ -166,6 +171,8 @@
 				"Qt6GuiTools",
 				"Qt6LinguistTools",
 				"Qt6Network",
+				"Qt6Multimedia",
+				"Qt6MultimediaWidgets",
 				"Qt6Sql",
 				"Qt6Svg",
 				"Qt6Test",

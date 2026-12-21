@@ -5,6 +5,10 @@
 
 #include "ServerInformation.h"
 #include "Connection.h"
+#include "Channel.h"
+#include "MumbleConstants.h"
+#include "SkinColors.h"
+#include <QTextBrowser>
 #include "MainWindow.h"
 #include "NetworkConfig.h"
 #include "SSL.h"
@@ -24,14 +28,45 @@
 
 QString ServerInformation::m_unknownStr = tr("Unknown");
 
-ServerInformation::ServerInformation(QWidget *parent) : QDialog(parent) {
+ServerInformation::ServerInformation(QWidget *parent, const QString &description) : QDialog(parent) {
 	setupUi(this);
+	const QString title = UserModel::serverTitle();
+	auto *header = new QHBoxLayout();
+	auto *badge = new QLabel(this);
+	badge->setPixmap((Global::get().sh && !Global::get().sh->serverAvatar.isNull()
+			? Global::get().sh->serverAvatar
+			: SkinColors::serverBadge(title)).pixmap(44, 44));
+	auto *name = new QLabel(this);
+	name->setTextFormat(Qt::PlainText);
+	name->setText(title);
+	name->setWordWrap(true);
+	QFont font = name->font();
+	font.setBold(true);
+	font.setPointSizeF(qMax(12.0, font.pointSizeF() + 2));
+	name->setFont(font);
+	header->addWidget(badge);
+	header->addWidget(name, 1);
+	verticalLayout_2->insertLayout(0, header);
+	if (!description.isEmpty()) {
+		auto *about = new QTextBrowser(this);
+		about->setDocument(new LogDocument(about));
+		about->setOpenLinks(false);
+		about->setOpenExternalLinks(false);
+		about->setMaximumHeight(132);
+		if (Global::get().bAllowHTML) {
+			QTextCursor cursor(about->document());
+			Log::validHtml(description, &cursor);
+		} else {
+			about->setPlainText(description);
+		}
+		verticalLayout_2->insertWidget(1, about);
+	}
 
 	updateFields();
 
 	// Labels are not initialized properly here. We need to wait a tiny bit
 	// to make sure its contents are actually read.
-	QTimer::singleShot(0, [this]() {
+	QTimer::singleShot(0, this, [this]() {
 		qgbServerInformation->updateAccessibleText();
 		qgbAudioBandwidth->updateAccessibleText();
 		qgbTCPParameters->updateAccessibleText();

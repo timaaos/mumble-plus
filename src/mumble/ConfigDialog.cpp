@@ -243,6 +243,7 @@ void ConfigDialog::updateListView() {
 	qmIconWidgets.clear();
 	qlwIcons->clear();
 
+	qlwIcons->ensurePolished();
 	QFontMetrics qfm(qlwIcons->font());
 	int configNavbarWidth = 0;
 
@@ -252,6 +253,7 @@ void ConfigDialog::updateListView() {
 		QListWidgetItem *i = new QListWidgetItem(qlwIcons);
 		i->setIcon(cw->icon());
 		i->setText(cw->title());
+		i->setToolTip(cw->title());
 		i->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled);
 
 		qmIconWidgets.insert(i, cw);
@@ -259,11 +261,10 @@ void ConfigDialog::updateListView() {
 			sel = i;
 	}
 
-	// Add space for icon and some padding.
-	configNavbarWidth += qlwIcons->iconSize().width() + 25;
-
-	qlwIcons->setMinimumWidth(configNavbarWidth);
-	qlwIcons->setMaximumWidth(configNavbarWidth);
+	// Include the styled item padding and leave room for a vertical scrollbar.
+	configNavbarWidth += qlwIcons->iconSize().width() + 48;
+	configNavbarWidth = qMax(configNavbarWidth, qlwIcons->sizeHintForColumn(0) + 24);
+	qlwIcons->setFixedWidth(qMax(232, configNavbarWidth));
 
 	if (sel)
 		qlwIcons->setCurrentItem(sel);

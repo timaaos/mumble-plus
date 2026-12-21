@@ -1,0 +1,7 @@
+find_package(GIF 5.1 REQUIRED)
+find_package(Qt6 COMPONENTS Widgets REQUIRED)
+add_executable(TestChannelSidebar TestChannelSidebar.cpp ../../mumble/ProfileDialog.cpp ../../mumble/Avatar.cpp ../../mumble/ChannelSidebar.cpp ../../mumble/ChannelSidebar.h)
+set_target_properties(TestChannelSidebar PROPERTIES AUTOMOC ON)
+target_include_directories(TestChannelSidebar PRIVATE ../../mumble)
+target_link_libraries(TestChannelSidebar PRIVATE GIF::GIF Qt6::Widgets Qt6::Test)
+add_test(NAME TestChannelSidebar COMMAND $<TARGET_FILE:TestChannelSidebar>)

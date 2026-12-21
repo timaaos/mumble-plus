@@ -229,12 +229,25 @@ public:
 	virtual ~ConnectDialogEdit();
 };
 
+class ChannelSidebar;
+class ServerDetails;
+
 class ConnectDialog : public QDialog, public Ui::ConnectDialog {
 	friend class ServerView;
 
 private:
 	Q_OBJECT
 	Q_DISABLE_COPY(ConnectDialog)
+	ServerDetails *m_details = nullptr;
+	void updateDetails();
+	void chooseServer(bool admin);
+	void updateDirectoryAction();
+	void openDirectory();
+	QPushButton *connectButton() const;
+	void resizeEvent(QResizeEvent *event) override;
+	void reject() override;
+signals:
+	void serverChosen();
 protected:
 	static QList< PublicInfo > qlPublicServers;
 	static QString qsUserCountry, qsUserCountryCode, qsUserContinentCode;
@@ -321,6 +334,8 @@ protected:
 	/// with the country name as text, the countrycode as
 	/// data and the flag of the country as the icon.
 	void addCountriesToSearchLocation() const;
+public:
+	void setProfileBar(ChannelSidebar *bar);
 public slots:
 	void accept();
 	void fetched(QByteArray xmlData, QUrl, QMap< QString, QString >);
@@ -339,14 +354,8 @@ public slots:
 	void on_qtwServers_currentItemChanged(QTreeWidgetItem *, QTreeWidgetItem *);
 	void on_qtwServers_itemDoubleClicked(QTreeWidgetItem *, int);
 	void on_qtwServers_customContextMenuRequested(const QPoint &);
-	/// If the expanded item is the public server list
-	/// the user is asked (only once) for consent to transmit
-	/// the IP to all public servers. If the user does not
-	/// consent the public server list is disabled. If
-	/// the user does consent the public server list is
-	/// filled and the search dialog is shown.
-	/// Finally name resolution is triggered for all child
-	/// items of the expanded item.
+	/// The main browser lists public entries independently of ping consent.
+	/// The standalone chooser asks before loading and pinging the public list.
 	void on_qtwServers_itemExpanded(QTreeWidgetItem *item);
 	/// Hides the search dialog if the collapsed item is
 	/// the public server list
@@ -356,7 +365,7 @@ public slots:
 public:
 	QString qsServer, qsUsername, qsPassword;
 	unsigned short usPort;
-	ConnectDialog(QWidget *parent, bool autoconnect);
+	ConnectDialog(QWidget *parent, bool autoconnect, bool embedded = false);
 	~ConnectDialog();
 
 #ifdef USE_ZEROCONF

@@ -34,6 +34,13 @@ std::optional< ThemeInfo::StyleInfo > readStyleFromConfig(QSettings &themeConfig
 	style.themeName = theme.name;
 	style.defaultQss =
 		QFileInfo(themeDir.filePath(themeConfig.value(QString::fromLatin1("%1/qss").arg(styleId)).toString()));
+	const QString preview = themeConfig.value(QString::fromLatin1("%1/preview").arg(styleId)).toString();
+	if (!preview.isEmpty()) {
+		const QFileInfo previewFile(themeDir.filePath(preview));
+		if (previewFile.isFile()) {
+			style.preview = previewFile;
+		}
+	}
 
 	if (style.name.isNull()) {
 		qWarning() << "Style " << styleId << " of theme" << theme.name << " has no name, skipping theme";

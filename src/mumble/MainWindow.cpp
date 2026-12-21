@@ -3,6 +3,11 @@
 // that can be found in the LICENSE file at the root of the
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
+#include "LocalProfiles.h"
+#include "ProfileArchive.h"
+#include "PanelStyle.h"
+#include "ChatImages.h"
+#include <QUuid>
 #include "MainWindow.h"
 
 #include "ACL.h"
@@ -14,7 +19,10 @@
 #include "BanEditor.h"
 #include "Cert.h"
 #include "Channel.h"
+#include "Avatar.h"
+#include "ChannelSidebar.h"
 #include "ConnectDialog.h"
+#include <QStackedWidget>
 #include "Connection.h"
 #include "Database.h"
 #include "DeveloperConsole.h"
@@ -44,6 +52,7 @@
 #include "Settings.h"
 #include "SvgIcon.h"
 #include "TalkingUI.h"
+#include "TitleBar.h"
 #include "TextMessage.h"
 #include "Themes.h"
 #include "Tokens.h"
@@ -57,6 +66,13 @@
 #include "VersionCheck.h"
 #include "ViewCert.h"
 #include "VoiceRecorderDialog.h"
+#ifdef USE_VIDEO
+#	include "VideoPreview.h"
+#	include <QtWidgets/QSplitter>
+#	include <QtWidgets/QTabBar>
+#	include "CompactDivider.h"
+#	include <QtWidgets/QVBoxLayout>
+#endif
 #include "Global.h"
 
 #ifdef Q_OS_WIN
@@ -73,6 +89,11 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QImageReader>
+#include <QPointer>
+#include <QDialogButtonBox>
+#include "ProfileDialog.h"
+#include <QLineEdit>
+#include <QPushButton>
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtWidgets/QFileDialog>
@@ -467,8 +488,13 @@ void MainWindow::createActions() {
 
 void MainWindow::setupGui() {
 	updateWindowTitle();
-	setCentralWidget(qtvUsers);
+	takeCentralWidget();
+	m_sidebar = std::make_unique< ChannelSidebar >(*qtvUsers, *qaAudioMute, *qaAudioDeaf, *qaConfigDialog, this);
+	m_pages = new QStackedWidget(this);
+	m_pages->addWidget(m_sidebar.get());
+	setCentralWidget(m_pages);
 	setAcceptDrops(true);
+	m_titleBar = std::make_unique< TitleBar >(*this, *menubar);
 
 #ifdef Q_OS_MACOS
 	QMenu *qmWindow = new QMenu(tr("&Window"), this);
@@ -491,7 +517,94 @@ void MainWindow::setupGui() {
 	qteLog->document()->setMaximumBlockCount(Global::get().s.iMaxLogBlocks);
 	qteLog->document()->setDefaultStyleSheet(qApp->styleSheet());
 
+#ifdef USE_VIDEO
+	m_videoSplitter = std::make_unique< QSplitter >(Qt::Vertical, qdwLog);
+	m_videoPreview  = std::make_unique< VideoPreview >(m_videoSplitter.get());
+	m_videoSplitter->addWidget(m_videoPreview.get());
+	m_videoSplitter->addWidget(qteLog);
+	m_videoSplitter->setCollapsible(0, false);
+	m_videoSplitter->setCollapsible(1, false);
+	m_videoSplitter->setStretchFactor(0, 3);
+	m_videoSplitter->setStretchFactor(1, 1);
+	auto *content = new QWidget(qdwLog);
+	auto *layout = new QVBoxLayout(content);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->setSpacing(0);
+	m_contentTabs = new QTabBar(content);
+	m_contentTabs->setDrawBase(false);
+	m_contentTabs->setStyleSheet(QStringLiteral("QTabBar::tab { border: none; }"));
+	m_contentTabs->addTab(tr("Chat"));
+	m_contentTabs->addTab(tr("Video"));
+	m_contentTabs->hide();
+	m_videoHint = new QLabel(tr("Choose a source from the Video menu to start a local preview."), content);
+	m_videoHint->setWordWrap(true);
+	m_videoHint->setAlignment(Qt::AlignCenter);
+	m_videoHint->hide();
+	m_divider = new CompactDivider(*this, *qdwLog, *m_contentTabs, [this]() { updateCompactLayout(); });
+	layout->addWidget(m_contentTabs);
+	layout->addWidget(m_videoHint, 1);
+	layout->addWidget(m_videoSplitter.get(), 1);
+	qdwLog->setWidget(content);
+	connect(m_contentTabs, &QTabBar::tabBarClicked, this, [this](int index) {
+		if (index >= 0 && index == m_contentTabs->currentIndex()) {
+			m_divider->expand();
+		}
+	});
+	connect(m_contentTabs, &QTabBar::currentChanged, this, [this]() {
+		if (m_divider->folded()) {
+			m_divider->expand();
+		} else {
+			updateCompactLayout();
+		}
+	});
+	connect(m_videoPreview.get(), &VideoPreview::previewVisible, this, [this](bool visible) {
+		const bool placeholder = m_compact && !m_divider->folded() && m_contentTabs->currentIndex() == 1 && !visible;
+		m_videoHint->setVisible(placeholder);
+		m_videoSplitter->setVisible(!placeholder && !(m_compact && m_divider->folded()));
+	});
+	QMenu *videoMenu = menubar->addMenu(tr("&Video"));
+	menubar->insertMenu(qmConfig->menuAction(), videoMenu);
+	videoMenu->addAction(tr("Preview screen…"), this, [this]() {
+		if (m_compact) {
+			m_contentTabs->setCurrentIndex(1);
+			m_divider->expand();
+		}
+		m_videoPreview->previewScreen();
+	});
+	videoMenu->addAction(tr("Preview window…"), this, [this]() {
+		if (m_compact) {
+			m_contentTabs->setCurrentIndex(1);
+			m_divider->expand();
+		}
+		m_videoPreview->previewWindow();
+	});
+	videoMenu->addAction(tr("Preview camera…"), this, [this]() {
+		if (m_compact) {
+			m_contentTabs->setCurrentIndex(1);
+			m_divider->expand();
+		}
+		m_videoPreview->previewCamera();
+	});
+	videoMenu->addSeparator();
+	videoMenu->addAction(tr("Stop preview"), m_videoPreview.get(), &VideoPreview::stop);
+	connect(this, &MainWindow::disconnectedFromServer, m_videoPreview.get(), &VideoPreview::stop);
+#endif
+
 	pmModel = new UserModel(qtvUsers);
+	connect(pmModel, &UserModel::dataChanged, this, [this]() { updateSidebar(); });
+	connect(pmModel, &UserModel::avatarChanged, this, [this](ClientUser *user) {
+		qtvUsers->update(pmModel->index(user));
+		if (user->uiSession == Global::get().uiSession) {
+			updateSidebarAvatar();
+		}
+	});
+	connect(m_sidebar.get(), &ChannelSidebar::editProfileRequested, this, [this]() { showProfileMenu(m_sidebar.get()); });
+	connect(this, &MainWindow::serverSynchronized, this, [this]() {
+		updateSidebar();
+		updateSidebarAvatar();
+	});
+	connect(this, &MainWindow::disconnectedFromServer, this, [this]() { m_sidebar->setAvatar({}); });
+	connect(this, &MainWindow::disconnectedFromServer, this, [this]() { updateSidebar(); });
 	qtvUsers->setModel(pmModel);
 	qtvUsers->setRowHidden(0, QModelIndex(), true);
 	qtvUsers->ensurePolished();
@@ -530,6 +643,7 @@ void MainWindow::setupGui() {
 	qaHelpWhatsThis->setShortcuts(QKeySequence::WhatsThis);
 
 	qaConfigMinimal->setChecked(Global::get().s.bMinimalView);
+	qaConfigMinimal->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+M")));
 	qaConfigHideFrame->setChecked(Global::get().s.bHideFrame);
 
 	connect(gsResetAudio, SIGNAL(down(QVariant)), qaAudioReset, SLOT(trigger()));
@@ -640,11 +754,13 @@ void MainWindow::updateFavoriteButton() {
 // Sets whether or not to show the title bars on the MainWindow's
 // dock widgets.
 void MainWindow::setShowDockTitleBars(bool doShow) {
+	doShow = doShow && !Global::get().s.bSidebarLayout;
 	dtbLogDockTitle->setEnabled(doShow);
 	dtbChatDockTitle->setEnabled(doShow);
 }
 
 MainWindow::~MainWindow() {
+	delete m_browser;
 	delete qwPTTButtonWidget;
 	delete qdwLog->titleBarWidget();
 	delete pmModel;
@@ -845,6 +961,37 @@ void MainWindow::updateAudioToolTips() {
 		qaAudioDeaf->setToolTip(tr("Undeafen yourself"));
 	else
 		qaAudioDeaf->setToolTip(tr("Deafen yourself"));
+}
+
+void MainWindow::refreshThemeIcons() {
+	if (!m_titleBar || !m_layoutReady) {
+		return;
+	}
+	auto setToggleIcons = [](QAction *action, const char *off, const char *on) {
+		QIcon icon{ QLatin1String(off) };
+		icon.addFile(QLatin1String(on), QSize(), QIcon::Normal, QIcon::On);
+		icon.addFile(QLatin1String(on), QSize(), QIcon::Active, QIcon::On);
+		action->setIcon(icon);
+	};
+	qaServerConnect->setIcon(QIcon(QLatin1String("skin:categories/applications-internet.svg")));
+	qaServerDisconnect->setIcon(QIcon(QLatin1String("skin:disconnect.svg")));
+	qaServerAddToFavorites->setIcon(QIcon(QLatin1String("skin:emblems/emblem-favorite.svg")));
+	qaServerInformation->setIcon(QIcon(QLatin1String("skin:Information_icon.svg")));
+	setToggleIcons(qaAudioMute, "skin:actions/audio-input-microphone.svg", "skin:actions/audio-input-microphone-muted.svg");
+	setToggleIcons(qaAudioDeaf, "skin:self_undeafened.svg", "skin:deafened_self.svg");
+	qaConfigDialog->setIcon(QIcon(QLatin1String("skin:config_basic.png")));
+	setToggleIcons(qaFilterToggle, "skin:filter_off.svg", "skin:filter_on.svg");
+	qaUserFriendAdd->setIcon(QIcon(QLatin1String("skin:emblems/emblem-favorite.svg")));
+	qaUserInformation->setIcon(QIcon(QLatin1String("skin:Information_icon.svg")));
+	qaSelfComment->setIcon(QIcon(QLatin1String("skin:self_comment.svg")));
+	qaRecording->setIcon(QIcon(QLatin1String("skin:actions/media-record.svg")));
+	qaSearch->setIcon(QIcon(QLatin1String("skin:magnifier.svg")));
+	qaMoveBack->setIcon(QIcon(QLatin1String("skin:arrow_left.svg")));
+	m_titleBar->refreshIcons();
+	pmModel->refreshIcons();
+	updateSidebarAvatar();
+	m_sidebar->update();
+	qtvUsers->viewport()->update();
 }
 
 void MainWindow::updateUserModel() {
@@ -1247,6 +1394,11 @@ static void recreateServerHandler() {
 	sh = ServerHandlerPtr(new ServerHandler());
 	sh->moveToThread(sh.get());
 	Global::get().sh = sh;
+	QObject::connect(sh.get(), &QThread::finished, Global::get().mw, []() {
+		if (Global::get().mw) {
+			Global::get().mw->showServerBrowser();
+		}
+	}, Qt::QueuedConnection);
 	Global::get().mw->connect(sh.get(), SIGNAL(connected()), Global::get().mw, SLOT(serverConnected()));
 	Global::get().mw->connect(sh.get(), SIGNAL(disconnected(QAbstractSocket::SocketError, QString)), Global::get().mw,
 							  SLOT(serverDisconnected(QAbstractSocket::SocketError, QString)));
@@ -1332,7 +1484,7 @@ void MainWindow::openUrl(const QUrl &url) {
 	QString host        = url.host();
 	unsigned short port = static_cast< unsigned short >(url.port(Mumble::DEFAULT_PORT));
 	QString user        = url.userName();
-	QString pw          = url.password();
+	QString pw;
 	qsDesiredChannel    = url.path();
 	QString name;
 
@@ -1352,21 +1504,24 @@ void MainWindow::openUrl(const QUrl &url) {
 		}
 	}
 
-	Global::get().db->fuzzyMatch(name, user, pw, host, port);
-
-	if (user.isEmpty()) {
-		bool ok;
-		user = QInputDialog::getText(this, tr("Connecting to %1").arg(url.toString()), tr("Enter username"),
-									 QLineEdit::Normal, Global::get().s.qsUsername, &ok);
-		if (!ok || user.isEmpty())
-			return;
-		Global::get().s.qsUsername = user;
+	auto profiles = LocalProfiles::get();
+	if (!profiles.valid) {
+		QMessageBox::warning(this, tr("Profiles"), tr("Could not read your profiles."));
+		return;
 	}
+	if (profiles.current().name.isEmpty()) {
+		editProfile();
+		profiles = LocalProfiles::get();
+		if (profiles.current().name.isEmpty()) return;
+	}
+	user = profiles.current().name;
+	if (!Global::get().s.bSuppressIdentity) pw = Global::get().db->serverPassword(host,port);
 
 	if (name.isEmpty())
 		name = QString::fromLatin1("%1@%2").arg(user).arg(host);
 
 	recreateServerHandler();
+	closeServerBrowser();
 
 	Global::get().s.qsLastServer = name;
 	rtLast                       = MumbleProto::Reject_RejectType_None;
@@ -1468,7 +1623,9 @@ void MainWindow::loadState(const bool minimalView) {
 		restoreGeometry(geometry);
 	}
 
-	if (!state.isEmpty()) {
+	// Fixed sidebar docks are rebuilt in setupView. A saved dock graph can
+	// refer to an older toolbar or to a hidden compact page.
+	if (!state.isEmpty() && !Global::get().s.bSidebarLayout) {
 		restoreState(state, stateVersion());
 	}
 
@@ -1495,35 +1652,40 @@ void MainWindow::storeState(const bool minimalView) {
 }
 
 void MainWindow::setupView(bool toggle_minimize) {
+	m_layoutReady = false;
+	if (m_browser && (!Global::get().s.bSidebarLayout || Global::get().s.bMinimalView)) {
+		closeServerBrowser();
+	}
 	bool showit = !Global::get().s.bMinimalView;
 
-	switch (Global::get().s.wlWindowLayout) {
-		case Settings::LayoutClassic:
-			removeDockWidget(qdwLog);
-			addDockWidget(Qt::LeftDockWidgetArea, qdwLog);
-			qdwLog->show();
-			splitDockWidget(qdwLog, qdwChat, Qt::Vertical);
-			qdwChat->show();
-			break;
-		case Settings::LayoutStacked:
-			removeDockWidget(qdwLog);
-			addDockWidget(Qt::BottomDockWidgetArea, qdwLog);
-			qdwLog->show();
-			splitDockWidget(qdwLog, qdwChat, Qt::Vertical);
-			qdwChat->show();
-			break;
-		case Settings::LayoutHybrid:
-			removeDockWidget(qdwLog);
-			removeDockWidget(qdwChat);
-			addDockWidget(Qt::LeftDockWidgetArea, qdwLog);
-			qdwLog->show();
-			addDockWidget(Qt::BottomDockWidgetArea, qdwChat);
-			qdwChat->show();
-			break;
-		default:
-			break;
+	if (!Global::get().s.bSidebarLayout) {
+		switch (Global::get().s.wlWindowLayout) {
+			case Settings::LayoutClassic:
+				removeDockWidget(qdwLog);
+				addDockWidget(Qt::LeftDockWidgetArea, qdwLog);
+				qdwLog->show();
+				splitDockWidget(qdwLog, qdwChat, Qt::Vertical);
+				qdwChat->show();
+				break;
+			case Settings::LayoutStacked:
+				removeDockWidget(qdwLog);
+				addDockWidget(Qt::BottomDockWidgetArea, qdwLog);
+				qdwLog->show();
+				splitDockWidget(qdwLog, qdwChat, Qt::Vertical);
+				qdwChat->show();
+				break;
+			case Settings::LayoutHybrid:
+				removeDockWidget(qdwLog);
+				removeDockWidget(qdwChat);
+				addDockWidget(Qt::LeftDockWidgetArea, qdwLog);
+				qdwLog->show();
+				addDockWidget(Qt::BottomDockWidgetArea, qdwChat);
+				qdwChat->show();
+				break;
+			default:
+				break;
+		}
 	}
-
 	updateToolbar();
 
 	qteChat->updateGeometry();
@@ -1535,6 +1697,12 @@ void MainWindow::setupView(bool toggle_minimize) {
 	}
 
 	Qt::WindowFlags f = Qt::Window;
+	const bool customTitleBar =
+		Global::get().s.bCustomTitleBar && showit && !qEnvironmentVariableIsSet("MUMBLE_NATIVE_TITLEBAR");
+	m_titleBar->setCustomDecoration(customTitleBar);
+	if (customTitleBar) {
+		f |= Qt::FramelessWindowHint;
+	}
 	if (!showit) {
 		if (Global::get().s.bHideFrame) {
 			f |= Qt::FramelessWindowHint;
@@ -1547,12 +1715,13 @@ void MainWindow::setupView(bool toggle_minimize) {
 		f |= Qt::WindowStaysOnTopHint;
 	}
 
-	if (!graphicsProxyWidget())
-		setWindowFlags(f);
+	if (!graphicsProxyWidget()) {
+		m_titleBar->applyWindowFlags(f);
+	}
 
 	if (Global::get().s.bShowContextMenuInMenuBar) {
 		bool found = false;
-		for (QAction *a : menuBar()->actions()) {
+		for (QAction *a : menubar->actions()) {
 			if (a == qmUser->menuAction()) {
 				found = true;
 				break;
@@ -1560,17 +1729,17 @@ void MainWindow::setupView(bool toggle_minimize) {
 		}
 
 		if (!found) {
-			menuBar()->insertMenu(qmConfig->menuAction(), qmUser);
-			menuBar()->insertMenu(qmConfig->menuAction(), qmChannel);
+			menubar->insertMenu(qmConfig->menuAction(), qmUser);
+			menubar->insertMenu(qmConfig->menuAction(), qmChannel);
 		}
 	} else {
-		menuBar()->removeAction(qmUser->menuAction());
-		menuBar()->removeAction(qmChannel->menuAction());
+		menubar->removeAction(qmUser->menuAction());
+		menubar->removeAction(qmChannel->menuAction());
 	}
 
 	if (Global::get().s.bEnableDeveloperMenu) {
 		bool found = false;
-		for (QAction *a : menuBar()->actions()) {
+		for (QAction *a : menubar->actions()) {
 			if (a == qmDeveloper->menuAction()) {
 				found = true;
 				break;
@@ -1578,10 +1747,10 @@ void MainWindow::setupView(bool toggle_minimize) {
 		}
 
 		if (!found) {
-			menuBar()->insertMenu(qmHelp->menuAction(), qmDeveloper);
+			menubar->insertMenu(qmHelp->menuAction(), qmDeveloper);
 		}
 	} else {
-		menuBar()->removeAction(qmDeveloper->menuAction());
+		menubar->removeAction(qmDeveloper->menuAction());
 	}
 
 	if (toggle_minimize) {
@@ -1594,6 +1763,35 @@ void MainWindow::setupView(bool toggle_minimize) {
 	}
 
 
+	m_sidebar->setSidebarLayout(Global::get().s.bSidebarLayout, !showit);
+	const bool framed = showit && Global::get().s.bSidebarLayout;
+	qtvUsers->setProfileClearance(showit && !m_compact ? ChannelSidebar::ProfileClearance : 0);
+	qtvUsers->setStyleSheet(framed ? PanelStyle::tree() : QString());
+	for (QWidget *view : { static_cast<QWidget *>(qteLog), static_cast<QWidget *>(qteChat) }) {
+		view->setStyleSheet(framed ? QStringLiteral("QTextBrowser#qteLog, QTextEdit#qteChat { border: none; border-radius: 0; }") + PanelStyle::scrollBars() : QString());
+	}
+	qteChat->setMinimumHeight(framed ? m_sidebar->profileHeight() : 0);
+	qteChat->updateGeometry();
+	qtIconToolbar->toggleViewAction()->setVisible(!Global::get().s.bSidebarLayout);
+	if (Global::get().s.bSidebarLayout) {
+		qtIconToolbar->hide();
+		if (showit) {
+			removeDockWidget(qdwLog);
+			removeDockWidget(qdwChat);
+			addDockWidget(Qt::RightDockWidgetArea, qdwLog);
+			splitDockWidget(qdwLog, qdwChat, Qt::Vertical);
+			qdwLog->show();
+			qdwChat->show();
+			qdwLog->setFeatures(QDockWidget::NoDockWidgetFeatures);
+			qdwChat->setFeatures(QDockWidget::NoDockWidgetFeatures);
+			resizeDocks({ qdwLog }, { std::max(300, width() - 320) }, Qt::Horizontal);
+			resizeDocks({ qdwLog, qdwChat }, { std::max(200, height() - 130), m_sidebar->profileHeight() }, Qt::Vertical);
+		}
+	} else {
+		qdwLog->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
+		qdwChat->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
+	}
+
 	// Explicitly hide UI elements, if we're entering minimal view
 	// Note that showing them again is handled above via restoreState/restoreGeometry calls
 	if (!showit) {
@@ -1601,7 +1799,9 @@ void MainWindow::setupView(bool toggle_minimize) {
 		qdwChat->setVisible(false);
 		qtIconToolbar->setVisible(false);
 	}
-	menuBar()->setVisible(showit);
+	menubar->setVisible(showit);
+	m_layoutReady = true;
+	updateCompactLayout();
 
 	if (showit) {
 		qdwMinimalViewNote->hide();
@@ -2719,7 +2919,100 @@ void MainWindow::updateMenuPermissions() {
 	qteChat->setEnabled(chatBarEnabled);
 }
 
+void MainWindow::resizeEvent(QResizeEvent *event) {
+	QMainWindow::resizeEvent(event);
+	if (m_layoutReady) {
+		updateCompactLayout();
+	}
+}
+
+void MainWindow::updateCompactLayout() {
+	const bool normal  = !Global::get().s.bMinimalView;
+	const bool sidebar = normal && Global::get().s.bSidebarLayout;
+	const bool compact = sidebar && width() < ChannelSidebar::CompactWidth;
+	m_titleBar->setCompact(compact);
+	m_pages->setMaximumWidth(sidebar && !compact && !m_browser ? 380 : QWIDGETSIZE_MAX);
+	if (m_browser) {
+		qdwLog->hide();
+		qdwChat->hide();
+		return;
+	}
+	const bool changed = m_compact != compact;
+	if (changed) {
+		m_sidebar->setProfileAtTop(compact);
+		qtvUsers->setProfileClearance(normal && !compact ? ChannelSidebar::ProfileClearance : 0);
+	}
+	m_compact = compact;
+#ifdef USE_VIDEO
+	if (changed && compact) {
+		const QSignalBlocker blocker(m_contentTabs);
+		m_contentTabs->setCurrentIndex(m_videoPreview->isHidden() ? 0 : 1);
+	}
+	const bool folded = compact && m_divider->folded();
+	const bool video  = compact && !folded && m_contentTabs->currentIndex() == 1;
+	m_contentTabs->setVisible(compact);
+	if (compact && !video && !m_videoPreview->isHidden()) {
+		m_videoPreview->stop();
+	}
+	// The compact divider owns the combined height of the log and composer.
+	// Keep the editor inside the same dock so switching tabs cannot move it.
+	if (compact && qdwChat->widget() == qteChat) {
+		qdwChat->setWidget(nullptr);
+		qdwLog->widget()->layout()->addWidget(qteChat);
+		qteChat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	} else if (!compact && qdwChat->widget() != qteChat) {
+		qdwLog->widget()->layout()->removeWidget(qteChat);
+		qdwChat->setWidget(qteChat);
+		qteChat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::MinimumExpanding);
+	}
+	const bool placeholder = video && m_videoPreview->isHidden();
+	m_videoHint->setVisible(placeholder);
+	qteLog->setVisible(!video && !folded);
+	qteChat->setVisible(!video && !folded);
+	m_videoSplitter->setVisible(!folded && !placeholder);
+	m_divider->applyHeight(compact);
+#endif
+	m_sidebar->setMaximumWidth(sidebar && !compact ? 380 : QWIDGETSIZE_MAX);
+	if (sidebar) {
+		const auto area      = compact ? Qt::BottomDockWidgetArea : Qt::RightDockWidgetArea;
+		const bool moveDocks = dockWidgetArea(qdwLog) != area;
+		if (moveDocks) {
+			addDockWidget(area, qdwLog);
+			splitDockWidget(qdwLog, qdwChat, Qt::Vertical);
+		}
+		qdwLog->show();
+#ifdef USE_VIDEO
+		qdwChat->setVisible(!compact);
+#else
+		qdwChat->show();
+		if (compact) {
+			resizeDocks({ qdwLog }, { qMax(1, height() / 2 - qdwChat->sizeHint().height()) }, Qt::Vertical);
+		}
+#endif
+		if (!compact && (changed || moveDocks)) {
+			resizeDocks({ qdwLog }, { width() - 320 }, Qt::Horizontal);
+		}
+	}
+}
+
+void MainWindow::updateSidebarAvatar() {
+	ClientUser *user = ClientUser::get(Global::get().uiSession);
+	m_sidebar->setAvatar(user ? pmModel->avatarFor(user) : QIcon());
+}
+
+void MainWindow::updateSidebar() {
+	const ClientUser *user = ClientUser::get(Global::get().uiSession);
+	if (user) {
+		m_sidebar->setUser(user->qsName, user->cChannel ? (user->cChannel->iId == Mumble::ROOT_CHANNEL_ID ? UserModel::serverTitle() : user->cChannel->qsName) : tr("Connected"));
+	} else {
+		m_sidebar->setUser(Global::get().s.qsUsername.isEmpty() ? tr("You") : Global::get().s.qsUsername,
+						   tr("Disconnected"));
+	}
+}
+
 void MainWindow::userStateChanged() {
+	updateSidebar();
+	updateSidebarAvatar();
 	emit talkingStatusChanged();
 
 	ClientUser *user = ClientUser::get(Global::get().uiSession);
@@ -2877,9 +3170,16 @@ void MainWindow::on_qaConfigDialog_triggered() {
 }
 
 void MainWindow::on_qaConfigMinimal_triggered() {
-	Global::get().s.bMinimalView = qaConfigMinimal->isChecked();
-	updateWindowTitle();
-	setupView();
+	// Finish dispatching the menu action before moving the menu bar or
+	// changing the platform window. The title bar owns the compact popup.
+	QTimer::singleShot(0, this, [this]() {
+		if (Global::get().s.bMinimalView != qaConfigMinimal->isChecked()) {
+			Global::get().s.bMinimalView = qaConfigMinimal->isChecked();
+			updateWindowTitle();
+			setupView();
+			showServerBrowser();
+		}
+	});
 }
 
 void MainWindow::on_qaConfigHideFrame_triggered() {
@@ -3555,6 +3855,7 @@ void MainWindow::viewCertificate(bool) {
  * connection to the server is established but before the server Sync is complete.
  */
 void MainWindow::serverConnected() {
+	closeServerBrowser();
 	m_reconnectSoundBlocker.reset();
 
 	Global::get().uiSession    = 0;
@@ -3571,6 +3872,7 @@ void MainWindow::serverConnected() {
 	QString host, uname, pw;
 	unsigned short port;
 	Global::get().sh->getConnectionInfo(host, port, uname, pw);
+	m_serverDescription.clear();
 	Global::get().l->log(Log::ServerConnected, tr("Connected."));
 	qaServerDisconnect->setEnabled(true);
 	qaServerInformation->setEnabled(true);
@@ -3914,26 +4216,14 @@ void MainWindow::customEvent(QEvent *evt) {
 
 	ServerHandlerMessageEvent *shme = static_cast< ServerHandlerMessageEvent * >(evt);
 
-#ifdef QT_NO_DEBUG
-#	define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                                    \
+#define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                                    \
 		case Mumble::Protocol::TCPMessageType::name: {                                                 \
 			MumbleProto::name msg;                                                                     \
 			if (msg.ParseFromArray(shme->qbaMsg.constData(), static_cast< int >(shme->qbaMsg.size()))) \
 				msg##name(msg);                                                                        \
 			break;                                                                                     \
 		}
-#else
-#	define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                                      \
-		case Mumble::Protocol::TCPMessageType::name: {                                                   \
-			MumbleProto::name msg;                                                                       \
-			if (msg.ParseFromArray(shme->qbaMsg.constData(), static_cast< int >(shme->qbaMsg.size()))) { \
-				printf("%s:\n", #name);                                                                  \
-				msg.PrintDebugString();                                                                  \
-				msg##name(msg);                                                                          \
-			}                                                                                            \
-			break;                                                                                       \
-		}
-#endif
+
 	switch (shme->type) { MUMBLE_ALL_TCP_MESSAGES }
 
 
@@ -4047,6 +4337,69 @@ void MainWindow::destroyUserInformation() {
 	}
 }
 
+void MainWindow::showServerBrowser(bool autoconnect) {
+	if (m_browser || !m_layoutReady || !Global::get().s.bSidebarLayout || Global::get().s.bMinimalView
+		|| Global::get().bQuit || Global::get().uiSession || qtReconnect->isActive()
+		|| (Global::get().sh && Global::get().sh->isRunning())) {
+		return;
+	}
+	m_browser = new ConnectDialog(m_pages, autoconnect, true);
+	auto *bar = new ChannelSidebar(nullptr, *qaAudioMute, *qaAudioDeaf, *qaConfigDialog, m_browser);
+	m_browser->setProfileBar(bar);
+	connect(bar, &ChannelSidebar::editProfileRequested, this, [this,bar]() { showProfileMenu(bar); });
+	refreshProfile();
+	m_pages->addWidget(m_browser);
+	m_pages->setCurrentWidget(m_browser);
+	connect(m_browser, &ConnectDialog::serverChosen, this, [this, selected = m_browser]() {
+		if (selected != m_browser) {
+			return;
+		}
+		closeServerBrowser();
+		connectToSelection(*selected);
+	});
+	updateCompactLayout();
+	m_browser->qtwServers->setFocus();
+}
+
+void MainWindow::closeServerBrowser() {
+	if (!m_browser) {
+		return;
+	}
+	auto *browser = m_browser;
+	m_browser = nullptr;
+	m_pages->setCurrentWidget(m_sidebar.get());
+	m_pages->removeWidget(browser);
+	browser->deleteLater();
+	if (m_layoutReady) {
+		updateCompactLayout();
+	}
+}
+
+void MainWindow::connectToSelection(const ConnectDialog &selection) {
+	if (selection.qsServer.isEmpty() || !selection.usPort || selection.qsUsername.isEmpty()) {
+		return;
+	}
+	startConnection(selection.qsServer, selection.usPort, selection.qsUsername, selection.qsPassword);
+}
+
+void MainWindow::startConnection(QString host, unsigned short port, QString username, QString password) {
+	if (password.isEmpty() && !Global::get().s.bSuppressIdentity
+		&& username.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) != 0)
+		password = Global::get().db->serverPassword(host, port);
+	qtReconnect->stop();
+	recreateServerHandler();
+	closeServerBrowser();
+	qsDesiredChannel = QString();
+	rtLast           = MumbleProto::Reject_RejectType_None;
+	bRetryServer     = username.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) != 0;
+	qaServerDisconnect->setEnabled(true);
+	Global::get().l->log(Log::Information,
+						 tr("Connecting to server %1.").arg(Log::msgColor(host.toHtmlEscaped(), Log::Server)));
+	Global::get().sh->setConnectionInfo(host, port, username, password);
+	Global::get().sh->start(QThread::TimeCriticalPriority);
+	updateFavoriteButton();
+}
+
 void MainWindow::openServerConnectDialog(bool autoconnect) {
 	// Wait for this window to be mapped before opening the dialog, otherwise
 	// Wayland compositors may not recognize the parent-child relationship.
@@ -4058,28 +4411,17 @@ void MainWindow::openServerConnectDialog(bool autoconnect) {
 		return;
 	}
 
-	ConnectDialog *cd = new ConnectDialog(this, autoconnect);
-	int res           = cd->exec();
-
-	if (cd->qsServer.isEmpty() || (cd->usPort == 0) || cd->qsUsername.isEmpty()) {
-		res = QDialog::Rejected;
+	showServerBrowser(autoconnect);
+	if (m_browser) {
+		m_browser->qtwServers->setFocus();
+		return;
 	}
 
-	if (res == QDialog::Accepted) {
-		recreateServerHandler();
-		qsDesiredChannel = QString();
-		rtLast           = MumbleProto::Reject_RejectType_None;
-		bRetryServer     = true;
-		qaServerDisconnect->setEnabled(true);
-		Global::get().l->log(
-			Log::Information,
-			tr("Connecting to server %1.").arg(Log::msgColor(cd->qsServer.toHtmlEscaped(), Log::Server)));
-		Global::get().sh->setConnectionInfo(cd->qsServer, cd->usPort, cd->qsUsername, cd->qsPassword);
-		Global::get().sh->start(QThread::TimeCriticalPriority);
+	// Keep the current channel available when choosing another server mid-call.
+	ConnectDialog chooser(this, autoconnect);
+	if (chooser.exec() == QDialog::Accepted) {
+		connectToSelection(chooser);
 	}
-	delete cd;
-
-	// update because the user might have changed his favorites
 	updateFavoriteButton();
 }
 
@@ -4087,6 +4429,7 @@ void MainWindow::disconnectFromServer() {
 	if (qtReconnect->isActive()) {
 		qtReconnect->stop();
 		qaServerDisconnect->setEnabled(false);
+		showServerBrowser();
 	}
 
 	m_reconnectSoundBlocker.reset();
@@ -4103,7 +4446,7 @@ void MainWindow::addServerAsFavorite() {
 	QString host, username, password;
 	unsigned short port;
 	Global::get().sh->getConnectionInfo(host, port, username, password);
-	ServerItem currentServer = ServerItem(host, host, port, username, password);
+	ServerItem currentServer = ServerItem(host, host, port, {}, {});
 	Global::get().db->addFavorite(currentServer.toFavoriteServer());
 	qaServerAddToFavorites->setEnabled(false);
 	Global::get().l->log(Log::Information,
@@ -4111,7 +4454,12 @@ void MainWindow::addServerAsFavorite() {
 }
 
 void MainWindow::openServerInformationDialog() {
-	ServerInformation *infoDialog = new ServerInformation(this);
+	if (!Global::get().sh || !Global::get().uiSession) {
+		return;
+	}
+	auto *infoDialog = new ServerInformation(this, m_serverDescription);
+	infoDialog->setAttribute(Qt::WA_DeleteOnClose);
+	connect(this, &MainWindow::disconnectedFromServer, infoDialog, &QDialog::reject);
 	infoDialog->show();
 }
 
@@ -4171,56 +4519,279 @@ void MainWindow::recording() {
 }
 
 void MainWindow::openSelfCommentDialog() {
-	ClientUser *p = ClientUser::get(Global::get().uiSession);
-	if (!p)
-		return;
+	editProfile();
+}
 
-	if (!p->qbaCommentHash.isEmpty() && p->qsComment.isEmpty()) {
-		p->qsComment = QString::fromUtf8(Global::get().db->blob(p->qbaCommentHash));
-		if (p->qsComment.isEmpty()) {
-			pmModel->uiSessionComment = ~(p->uiSession);
-			MumbleProto::RequestBlob mprb;
-			mprb.add_session_comment(p->uiSession);
-			Global::get().sh->sendMessage(mprb);
-			return;
+static QIcon localAvatar(const LocalProfile &profile) {
+	if (profile.avatar.isEmpty()) return Avatar::displayIcon({});
+	return Avatar::displayIcon(Avatar(profile.avatar).frame(false));
+}
+
+void MainWindow::refreshProfile() {
+	const auto profile = LocalProfiles::get().current();
+	if (m_browser) {
+		auto *bar = m_browser->findChild< ChannelSidebar * >();
+		if (bar) {
+			bar->setAvatar(localAvatar(profile));
+			bar->setUser(profile.name.isEmpty() ? tr("Set up profile") : profile.name, tr("Offline"));
 		}
 	}
+	updateSidebar();
+	updateSidebarAvatar();
+}
 
-	unsigned int session = p->uiSession;
-
-	::TextMessage *texm = new ::TextMessage(this, tr("Change your comment"));
-
-	texm->rteMessage->setText(p->qsComment);
-	int res = texm->exec();
-
-	p = ClientUser::get(session);
-
-	if (p && (res == QDialog::Accepted)) {
-		const QString &msg = texm->message();
-		MumbleProto::UserState mpus;
-		mpus.set_session(session);
-		mpus.set_comment(u8(msg));
-		Global::get().sh->sendMessage(mpus);
-
-		if (!msg.isEmpty())
-			Global::get().db->setBlob(sha1(msg), msg.toUtf8());
+void MainWindow::showProfileMenu(ChannelSidebar *bar) {
+	auto profiles = LocalProfiles::get();
+	if (!profiles.valid) {
+		QMessageBox::warning(this, tr("Profiles"),
+							 tr("Your profile file could not be read. Restore it before making changes."));
+		return;
 	}
-	delete texm;
+	QMenu menu(this);
+	menu.setObjectName(QStringLiteral("profileSwitcher"));
+	menu.setMinimumWidth(qMin(300, bar->width()));
+	auto *edit = menu.addAction(tr("Edit profile…"));
+	auto *backup = menu.addAction(tr("Export profile…"));
+	backup->setEnabled(!profiles.current().name.isEmpty() && CertWizard::validateCert(profiles.current().certificate));
+	menu.addSeparator();
+	for (int i = 0; i < profiles.entries.size(); ++i) {
+		if (i == profiles.active)
+			continue;
+		const auto &other = profiles.entries.at(i);
+		auto *action      = menu.addAction(localAvatar(other), QString(other.name).replace("&", "&&"));
+		action->setData(i);
+	}
+	auto *create = menu.addAction(tr("Create profile…"));
+	auto *restore = menu.addAction(tr("Import profile…"));
+	auto rect    = bar->profileRect();
+	QPoint pos   = bar->profileAtTop()
+					   ? rect.bottomLeft()
+					   : rect.topLeft() - QPoint(0, menu.sizeHint().height() + ChannelSidebar::ProfileClearance);
+	auto *choice = menu.exec(pos);
+	if (!choice)
+		return;
+	if (choice == backup) {
+		CertWizard::exportProfile(this, profiles.current());
+	} else if (choice == restore) {
+		importProfile();
+	} else if (choice == edit || choice == create) {
+		editProfile(choice == create);
+	} else if (choice->data().isValid()) {
+		profiles.active = choice->data().toInt();
+		applyProfiles(profiles, true, false);
+	}
+}
+
+void MainWindow::applyProfiles(const LocalProfiles &profiles, bool switching, bool removing) {
+	const bool online = Global::get().uiSession && Global::get().sh;
+	QString host, previous, password;
+	unsigned short port = 0;
+	if (online)
+		Global::get().sh->getConnectionInfo(host, port, previous, password);
+	if (switching && online && !removing) {
+		if (QMessageBox::question(
+				this, tr("Switch profile"),
+				tr("Leave this call and reconnect as %1?").arg(profiles.current().name.toHtmlEscaped()),
+				QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
+			!= QMessageBox::Yes)
+			return;
+	}
+	if (switching) {
+		qtReconnect->stop();
+		bRetryServer = false;
+	}
+	if (switching && Global::get().sh && Global::get().sh->isRunning()) {
+		// Wait for the old connection to release its identity before changing it.
+		auto *handler = Global::get().sh.get();
+		connect(
+			handler, &QThread::finished, this,
+			[this, handler, profiles, removing, host, port]() {
+				if (Global::get().sh.get() != handler || Global::get().bQuit)
+					return;
+				if (!saveProfiles(profiles))
+					return;
+				if (!removing && !host.isEmpty())
+					startConnection(host, port, profiles.current().name, {});
+			},
+			static_cast< Qt::ConnectionType >(Qt::QueuedConnection | Qt::SingleShotConnection));
+		disconnectFromServer();
+		return;
+	}
+	if (!saveProfiles(profiles))
+		return;
+	if (!switching && online)
+		publishProfile();
+}
+
+bool MainWindow::saveProfiles(const LocalProfiles &profiles) {
+	if (!profiles.save()) {
+		QMessageBox::warning(
+			this, tr("Profiles"),
+			tr("Could not save profiles. Check file permissions and whether another client changed the file."));
+		return false;
+	}
+	Global::get().s.qsUsername = profiles.current().name;
+	refreshProfile();
+	return true;
+}
+
+void MainWindow::publishProfile() {
+	const auto server = Global::get().sh;
+	auto *user        = ClientUser::get(Global::get().uiSession);
+	if (!server || !user || user->iId == 0 || !server->hasSynchronized() || Global::get().s.bSuppressIdentity)
+		return;
+	const auto profiles = LocalProfiles::get();
+	if (!profiles.configured || user->qsName.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0)
+		return;
+	const auto &p = profiles.current();
+	const QString bio =
+		Global::get().bAllowHTML ? p.bio.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>")) : p.bio;
+	if (bio.isEmpty() ? !user->qbaCommentHash.isEmpty() || !user->qsComment.isEmpty()
+					  : user->qsComment != bio && user->qbaCommentHash != sha1(bio)) {
+		if (!Global::get().uiMessageLength || bio.toUtf8().size() <= Global::get().uiMessageLength) {
+			server->setUserComment(user->uiSession, bio);
+		} else {
+			Global::get().l->log(Log::Warning, tr("Your bio exceeds this server's message limit."));
+		}
+	}
+	if (p.avatar.isEmpty() ? !user->qbaTextureHash.isEmpty() : user->qbaTextureHash != sha1(p.avatar)) {
+		if (!Global::get().uiImageLength || p.avatar.size() <= Global::get().uiImageLength) {
+			server->setUserTexture(user->uiSession, p.avatar);
+		} else {
+			Global::get().l->log(Log::Warning, tr("Your avatar exceeds this server's image limit."));
+		}
+	}
+}
+
+void MainWindow::importProfile() {
+	const QString path = QFileDialog::getOpenFileName(this, tr("Import profile"), {},
+		tr("Mumble profile or certificate (*.p12 *.pfx)"));
+	if (path.isEmpty()) return;
+	QFile file(path);
+	if (!file.open(QIODevice::ReadOnly) || file.size() > ProfileArchive::MaxBytes) {
+		QMessageBox::warning(this, tr("Import profile"), tr("Choose a readable PKCS#12 file up to 2 MiB."));
+		return;
+	}
+	const auto bytes = file.read(ProfileArchive::MaxBytes + 1);
+	LocalProfile imported;
+	auto result = ProfileArchive::decode(bytes, {}, imported);
+	while (result == ProfileArchive::Result::Locked) {
+		bool ok = false;
+		const auto password = QInputDialog::getText(this, tr("Import profile"),
+			tr("Enter the backup password"), QLineEdit::Password, {}, &ok);
+		if (!ok) return;
+		result = ProfileArchive::decode(bytes, password, imported);
+		if (result == ProfileArchive::Result::Locked
+			&& QMessageBox::warning(this, tr("Import profile"), tr("Incorrect password or unsupported certificate."),
+				QMessageBox::Retry | QMessageBox::Cancel) != QMessageBox::Retry) return;
+	}
+	if (result == ProfileArchive::Result::Invalid) {
+		QMessageBox::warning(this, tr("Import profile"), tr("Invalid or unsupported profile backup."));
+		return;
+	}
+	editProfile(true, &imported);
+}
+
+void MainWindow::editProfile(bool create, const LocalProfile *imported) {
+	auto profiles = LocalProfiles::get();
+	if (!profiles.valid)
+		return;
+	LocalProfile draft = create ? LocalProfile{} : profiles.current();
+	int target = profiles.active;
+	if (imported) {
+		draft = *imported;
+		for (int i = 0; i < profiles.entries.size(); ++i) {
+			const auto &existing = profiles.entries.at(i);
+			if (existing.certificate.first.isEmpty() || existing.certificate.first.first() != draft.certificate.first.first())
+				continue;
+			create = false;
+			target = i;
+			if (draft.name.isEmpty()) draft = existing;
+			draft.id = existing.id;
+			draft.certificate = existing.certificate;
+			break;
+		}
+	}
+	ProfileDialog dialog(this, draft.name, draft.name.isEmpty() ? tr("Your profile") : draft.name, localAvatar(draft),
+						 true, false, 5000);
+	if (imported) {
+		dialog.setWindowTitle(tr("Import profile"));
+		dialog.setImportMode(create ? QString() : profiles.entries.at(target).name, !create);
+	} else if (create) {
+		dialog.setWindowTitle(tr("Create profile"));
+	}
+	dialog.setDescription(draft.bio, false);
+	auto *removeAvatar = dialog.removeAvatar;
+	removeAvatar->setVisible(!draft.avatar.isEmpty());
+	connect(removeAvatar, &QPushButton::clicked, &dialog, [&]() {
+		draft.avatar.clear();
+		dialog.setAvatar(localAvatar(draft));
+		removeAvatar->hide();
+	});
+	connect(dialog.changeAvatar, &QPushButton::clicked, &dialog, [&]() {
+		const auto path =
+			QFileDialog::getOpenFileName(&dialog, tr("Choose avatar"), getImagePath(), tr("Avatars (*.png *.gif)"));
+		if (path.isEmpty())
+			return;
+		updateImagePath(path);
+		const auto data = Avatar::edit(&dialog, path, 131072);
+		if (data.isEmpty())
+			return;
+		draft.avatar = data;
+		dialog.setAvatar(localAvatar(draft));
+		removeAvatar->show();
+	});
+	if (!create && !imported && profiles.entries.size() > 1) {
+		auto *remove = dialog.deleteProfile;
+		remove->show();
+		connect(remove, &QPushButton::clicked, &dialog, [&]() {
+			if (QMessageBox::warning(&dialog, tr("Delete profile"),
+									 tr("Delete %1 from this device? You will disconnect. Export your profile "
+										"first to keep access to registered accounts. Server copies are unchanged.")
+										 .arg(draft.name.toHtmlEscaped()),
+									 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
+				== QMessageBox::Yes)
+				dialog.done(ProfileDialog::Deleted);
+		});
+	}
+	const int result = dialog.exec();
+	if (result == ProfileDialog::Deleted && !create && profiles.entries.size() > 1) {
+		profiles.entries.removeAt(profiles.active);
+		profiles.active = 0;
+		applyProfiles(profiles, true, true);
+		return;
+	}
+	if (result != QDialog::Accepted)
+		return;
+	draft.name = dialog.username();
+	draft.bio  = dialog.comment();
+	if (create) {
+		draft.id          = QUuid::createUuid().toString(QUuid::WithoutBraces);
+		if (!imported) draft.certificate = CertWizard::generateNewCert();
+		if (!CertWizard::validateCert(draft.certificate)) {
+			QMessageBox::warning(this, tr("Profiles"), tr("Could not create a profile certificate."));
+			return;
+		}
+		if (!profiles.configured && profiles.current().name.isEmpty()) {
+			// Keep the original certificate accessible until its owner names it.
+			profiles.entries[0].name = tr("Original profile");
+		}
+		target = static_cast< int >(profiles.entries.size());
+		profiles.entries.append(draft);
+	} else {
+		profiles.entries[target] = draft;
+	}
+	const bool switching = target != profiles.active;
+	profiles.active = target;
+	applyProfiles(profiles, switching, false);
 }
 
 void MainWindow::changeServerTexture() {
-	QPair< QByteArray, QImage > choice = openImageFile();
-	if (choice.first.isEmpty())
-		return;
-
-	const QImage &img = choice.second;
-
-	if ((img.height() <= 1024) && (img.width() <= 1024))
-		Global::get().sh->setUserTexture(Global::get().uiSession, choice.first);
+	editProfile();
 }
 
 void MainWindow::removeServerTexture() {
-	Global::get().sh->setUserTexture(Global::get().uiSession, QByteArray());
+	editProfile();
 }
 
 void MainWindow::selfRegister() {
@@ -4259,7 +4830,13 @@ void MainWindow::openConfigDialog() {
 	});
 
 	if (dlg->exec() == QDialog::Accepted) {
+		// Recreate the browser with the new proxy and discovery preferences.
+		if (m_browser) {
+			delete m_browser;
+			m_browser = nullptr;
+		}
 		setupView(false);
+		showServerBrowser();
 		showRaiseWindow();
 		updateTransmitModeComboBox(Global::get().s.atTransmit);
 		updateUserModel();
@@ -4343,8 +4920,7 @@ void MainWindow::showImageDialog() {
 	if (!qtcSaveImageCursor.isNull() && qtcSaveImageCursor.charFormat().isImageFormat()) {
 		QTextImageFormat imgFmt = qtcSaveImageCursor.charFormat().toImageFormat();
 		QString resName         = imgFmt.name();
-		QVariant res            = qteLog->document()->resource(QTextDocument::ImageResource, resName);
-		QImage img              = res.value< QImage >();
+		QImage img = ChatImages::image(*qteLog->document(), resName);
 
 		if (!img.isNull()) {
 			QPixmap pixmap             = QPixmap::fromImage(img);

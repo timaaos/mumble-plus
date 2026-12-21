@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "Themes.h"
+#include "SkinColors.h"
 #include "MainWindow.h"
 #include "MumbleApplication.h"
 #include "Settings.h"
@@ -29,7 +30,9 @@ std::optional< ThemeInfo::StyleInfo > Themes::getThemeStyle(const Settings &sett
 	QString themeName      = darkMode ? settings.themeDarkName : settings.themeName;
 
 	if (themeName.isEmpty() && themeStyleName.isEmpty()) {
-		return std::nullopt;
+		// Older settings used an empty pair for the removed system appearance.
+		themeName = QStringLiteral("Mumble");
+		themeStyleName = darkMode ? QStringLiteral("Dark") : QStringLiteral("Lite");
 	}
 
 	const ThemeMap themes = getThemes();
@@ -93,6 +96,7 @@ void Themes::applyFallback() {
 	QStringList skinPaths;
 	skinPaths << QLatin1String(":/themes/Default");
 	QString defaultTheme = getDefaultStylesheet();
+	SkinColors::configure(skinPaths, {});
 	setTheme(defaultTheme, skinPaths);
 }
 
@@ -133,6 +137,13 @@ bool Themes::applyConfigured() {
 	skinPaths << QLatin1String(":/themes/Default"); // Some skins might want to fall-back on our built-in resources
 
 	QString themeQss = QString::fromUtf8(file.readAll());
+	// Use the panel fill to separate sections while retaining focus and input borders.
+	if (qssFile.absoluteFilePath().startsWith(QLatin1String(":/themes/"))) {
+		themeQss += QStringLiteral(
+			"\nQGroupBox, QListView, QTreeView, QTabWidget::pane, QTabBar::tab { border-color: transparent; }"
+			"QTreeView::item:selected, QTreeView::item:selected:active { border-color: transparent; }");
+	}
+	SkinColors::configure(skinPaths, style->name);
 	setTheme(themeQss, skinPaths);
 	return true;
 }
@@ -157,6 +168,7 @@ bool Themes::apply() {
 
 	if (Global::get().mw) {
 		Global::get().mw->qteLog->document()->setDefaultStyleSheet(qApp->styleSheet());
+		Global::get().mw->refreshThemeIcons();
 	}
 	return result;
 }

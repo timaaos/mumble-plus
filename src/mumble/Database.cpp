@@ -155,6 +155,8 @@ Database::Database(const QString &dbname) {
 	}
 
 	QSqlQuery query(db);
+	execQueryAndLogFailure(query, QLatin1String("CREATE TABLE IF NOT EXISTS server_passwords ("
+		"hostname TEXT NOT NULL, port INTEGER NOT NULL, password TEXT NOT NULL, PRIMARY KEY(hostname, port))"));
 
 	execQueryAndLogFailure(query, QLatin1String("CREATE TABLE IF NOT EXISTS `servers` (`id` INTEGER PRIMARY KEY "
 												"AUTOINCREMENT, `name` TEXT, `hostname` TEXT, `port` INTEGER DEFAULT ")
@@ -758,6 +760,26 @@ void Database::setDigest(const QString &hostname, unsigned short port, const QSt
 	query.addBindValue(hostname);
 	query.addBindValue(port);
 	query.addBindValue(digest);
+	execQueryAndLogFailure(query);
+}
+
+QString Database::serverPassword(const QString &host, unsigned short port) {
+	QSqlQuery query(db);
+	query.prepare(QLatin1String("SELECT password FROM server_passwords WHERE hostname = ? AND port = ?"));
+	query.addBindValue(host.toLower());
+	query.addBindValue(port);
+	execQueryAndLogFailure(query);
+	return query.next() ? query.value(0).toString() : QString();
+}
+
+void Database::saveServerPassword(const QString &host, unsigned short port, const QString &password) {
+	QSqlQuery query(db);
+	query.prepare(password.isEmpty()
+		? QLatin1String("DELETE FROM server_passwords WHERE hostname = ? AND port = ?")
+		: QLatin1String("REPLACE INTO server_passwords (hostname, port, password) VALUES (?, ?, ?)"));
+	query.addBindValue(host.toLower());
+	query.addBindValue(port);
+	if (!password.isEmpty()) query.addBindValue(password);
 	execQueryAndLogFailure(query);
 }
 

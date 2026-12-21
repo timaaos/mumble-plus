@@ -674,6 +674,10 @@ int main(int argc, char **argv) {
 	} else {
 		Global::get().s.load(settingsFile, options.skipSettingsBackupPrompt);
 	}
+	// Recover from an unusable saved minimal layout without deleting settings.
+	if (Global::get().preventWindowStatesCLI || Global::get().s.preventWindowStates) {
+		Global::get().s.bMinimalView = false;
+	}
 	if (!Global::get().migratedDBPath.isEmpty()) {
 		// We have migrated the DB to a new location. Make sure that the settings hold the correct (new) path and that
 		// this path is written to disk immediately in order to minimize the risk of losing this information due to a
@@ -804,9 +808,8 @@ int main(int argc, char **argv) {
 	// Set TalkingUI's position
 	Global::get().talkingUI->move(getTalkingUIPosition());
 
-	// By setting the TalkingUI's position **before** making it visible tends to more reliably include the
-	// window's frame to be included in the positioning calculation on X11 (at least using KDE Plasma)
-	Global::get().talkingUI->setVisible(Global::get().s.bShowTalkingUI);
+	// The sidebar already shows speakers. Keep TalkingUI available on demand.
+	Global::get().talkingUI->setVisible(!Global::get().s.bSidebarLayout && Global::get().s.bShowTalkingUI);
 
 	QObject::connect(Global::get().mw, &MainWindow::userAddedChannelListener, Global::get().talkingUI,
 					 &TalkingUI::on_channelListenerAdded);
@@ -916,6 +919,9 @@ int main(int argc, char **argv) {
 #endif
 	} else if (!options.startHiddenInTray || Global::get().s.bAutoConnect) {
 		Global::get().mw->on_qaServerConnect_triggered(true);
+	} else if (Global::get().s.bSidebarLayout && !Global::get().s.bMinimalView) {
+		// The connection page waits for the first exposure when starting in the tray.
+		Global::get().mw->on_qaServerConnect_triggered(false);
 	}
 
 	if (!Global::get().bQuit)

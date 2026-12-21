@@ -42,6 +42,19 @@ class UserInformation;
 class VoiceRecorderDialog;
 class PositionalAudioViewer;
 class PTTButtonWidget;
+class TitleBar;
+class ChannelSidebar;
+struct LocalProfiles;
+struct LocalProfile;
+class ConnectDialog;
+class QStackedWidget;
+#ifdef USE_VIDEO
+class VideoPreview;
+class QSplitter;
+class QTabBar;
+class CompactDivider;
+class QLabel;
+#endif
 
 namespace Search {
 class SearchDialog;
@@ -76,6 +89,34 @@ class MainWindow : public QMainWindow, public Ui::MainWindow {
 private:
 	Q_OBJECT
 	Q_DISABLE_COPY(MainWindow)
+	std::unique_ptr< TitleBar > m_titleBar;
+	std::unique_ptr< ChannelSidebar > m_sidebar;
+	QStackedWidget *m_pages = nullptr;
+	ConnectDialog *m_browser = nullptr;
+	void closeServerBrowser();
+	void connectToSelection(const ConnectDialog &selection);
+	void updateSidebar();
+	void updateCompactLayout();
+	void editProfile(bool create = false, const LocalProfile *imported = nullptr);
+	void importProfile();
+	void showProfileMenu(ChannelSidebar *bar);
+	void refreshProfile();
+	void applyProfiles(const LocalProfiles &profiles, bool switching, bool removing);
+	bool saveProfiles(const LocalProfiles &profiles);
+	void publishProfile();
+	void startConnection(QString host, unsigned short port, QString username, QString password);
+	QString m_serverDescription;
+	bool m_compact = false;
+	bool m_layoutReady = false;
+	void resizeEvent(QResizeEvent *event) override;
+	void updateSidebarAvatar();
+#ifdef USE_VIDEO
+	CompactDivider *m_divider = nullptr;
+	QTabBar *m_contentTabs = nullptr;
+	QLabel *m_videoHint = nullptr;
+	std::unique_ptr< QSplitter > m_videoSplitter;
+	std::unique_ptr< VideoPreview > m_videoPreview;
+#endif
 public:
 	UserModel *pmModel;
 	QMenu *qmUser;
@@ -148,6 +189,7 @@ public:
 	void setShowDockTitleBars(bool doShow);
 	void updateAudioToolTips();
 	void updateUserModel();
+	void refreshThemeIcons();
 	void focusNextMainWidget();
 	QPair< QByteArray, QImage > openImageFile();
 
@@ -458,6 +500,7 @@ public:
 	void logChangeNotPermanent(const QString &actionName, ClientUser *const p) const;
 
 	void openServerConnectDialog(bool autoconnect = false);
+	void showServerBrowser(bool autoconnect = false);
 	void disconnectFromServer();
 	void addServerAsFavorite();
 	void openServerInformationDialog();

@@ -22,6 +22,9 @@ public:
 	int getLogScroll();
 	void setLogScroll(int scroll_pos);
 	bool isScrolledToBottom();
+
+protected:
+	void mouseReleaseEvent(QMouseEvent *event) override;
 };
 
 class ChatbarTextEdit : public QTextEdit {

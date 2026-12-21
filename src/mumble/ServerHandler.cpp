@@ -3,6 +3,7 @@
 // that can be found in the LICENSE file at the root of the
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
+#include "LocalProfiles.h"
 #include <QSslConfiguration>
 #include <QtCore/QtGlobal>
 
@@ -153,12 +154,6 @@ ServerHandler::ServerHandler() : database(new Database(QLatin1String("ServerHand
 		QSslConfiguration config = QSslConfiguration::defaultConfiguration();
 		config.setCiphers(ciphers);
 		QSslConfiguration::setDefaultConfiguration(config);
-
-		QStringList pref;
-		for (const QSslCipher &c : ciphers) {
-			pref << c.name();
-		}
-		qWarning("ServerHandler: TLS cipher preference is \"%s\"", qPrintable(pref.join(QLatin1String(":"))));
 	}
 
 #ifdef Q_OS_WIN
@@ -455,12 +450,14 @@ void ServerHandler::run() {
 		qtsSock                 = new QSslSocket(this);
 		qtsSock->setPeerVerifyName(qhHostnames[saTargetServer]);
 
-		if (!Global::get().s.bSuppressIdentity && CertWizard::validateCert(Global::get().s.kpCertificate)) {
-			qtsSock->setPrivateKey(Global::get().s.kpCertificate.second);
-			qtsSock->setLocalCertificate(Global::get().s.kpCertificate.first.at(0));
+		const auto certificate = LocalProfiles::get().current().certificate;
+		if (!Global::get().s.bSuppressIdentity && qsUserName.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) != 0
+			&& CertWizard::validateCert(certificate)) {
+			qtsSock->setPrivateKey(certificate.second);
+			qtsSock->setLocalCertificate(certificate.first.at(0));
 			QSslConfiguration config       = qtsSock->sslConfiguration();
 			QList< QSslCertificate > certs = config.caCertificates();
-			certs << Global::get().s.kpCertificate.first;
+			certs << certificate.first;
 			config.setCaCertificates(certs);
 			qtsSock->setSslConfiguration(config);
 		}
@@ -856,12 +853,15 @@ void ServerHandler::serverConnectionConnected() {
 	mpa.set_username(u8(qsUserName));
 	mpa.set_password(u8(qsPassword));
 
-	QStringList tokens = database->getTokens(qbaDigest);
+	const QStringList tokens = qsUserName.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0
+		? QStringList() : database->getTokens(LocalProfiles::tokenKey(qbaDigest));
 	for (const QString &qs : tokens) {
 		mpa.add_tokens(u8(qs));
 	}
 
 	mpa.set_opus(true);
+	mpa.set_request_server_avatar(true);
+	mpa.set_request_server_description(true);
 	sendMessage(mpa);
 
 	{

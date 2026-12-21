@@ -12,6 +12,7 @@
 #include "SearchDialog.h"
 #include "Global.h"
 
+#include <QTabBar>
 #include <QColorDialog>
 #include <QDesktopServices>
 #include <QSystemTrayIcon>
@@ -31,6 +32,10 @@ static ConfigRegistrar registrar(1100, LookConfigNew);
 
 LookConfig::LookConfig(Settings &st) : ConfigWidget(st) {
 	setupUi(this);
+	connect(qcbSidebarLayout, &QCheckBox::toggled, this, [this](bool enabled) {
+		qcbLockLayout->setVisible(!enabled && s.wlWindowLayout == Settings::LayoutCustom);
+		qcbShowTransmitModeComboBox->setVisible(!enabled);
+	});
 
 	if (!QSystemTrayIcon::isSystemTrayAvailable()) {
 		qgbTray->hide();
@@ -72,13 +77,12 @@ LookConfig::LookConfig(Settings &st) : ConfigWidget(st) {
 	qcbUserDrag->insertItem(Settings::DoNothing, tr("Do Nothing"), Settings::DoNothing);
 	qcbUserDrag->insertItem(Settings::Move, tr("Move"), Settings::Move);
 
-	connect(qrbLCustom, SIGNAL(toggled(bool)), qcbLockLayout, SLOT(setEnabled(bool)));
 	connect(qbClearBackgroundColor, &QPushButton::clicked, this, &LookConfig::talkinguiBackgroundCleared);
 	connect(qbBackgroundColor, &QPushButton::clicked, this, &LookConfig::qbBackgroundColor_clicked);
 
-	connect(qlLAutoTheme, &ClickableLabel::clicked, this, [this]() { qrbAutoStyle->setChecked(true); });
-	connect(qlLDarkTheme, &ClickableLabel::clicked, this, [this]() { qrbDarkStyle->setChecked(true); });
-	connect(qlLLightTheme, &ClickableLabel::clicked, this, [this]() { qrbLightStyle->setChecked(true); });
+	connect(followSystem, &QCheckBox::toggled, themePages->tabBar(), &QTabBar::setVisible);
+	lightGallery->setAccessibleName(tr("Light themes"));
+	darkGallery->setAccessibleName(tr("Dark themes"));
 
 	QDir userThemeDirectory = Themes::getUserThemesDirectory();
 	if (userThemeDirectory.exists()) {
@@ -149,43 +153,39 @@ QIcon LookConfig::icon() const {
 }
 
 
-static void selectThemeStyle(const std::optional< ThemeInfo::StyleInfo > &configuredStyle, QComboBox *comboBox) {
-	if (configuredStyle) {
-		for (int i = 0; i < comboBox->count(); ++i) {
-			QVariant themeData = comboBox->itemData(i);
-			if (!themeData.canConvert< ThemeInfo::StyleInfo >()) {
-				continue;
-			}
-			ThemeInfo::StyleInfo style = themeData.value< ThemeInfo::StyleInfo >();
-			if (style == configuredStyle.value()) {
-				comboBox->setCurrentIndex(i);
-				return;
+static void selectThemeStyle(const std::optional< ThemeInfo::StyleInfo > &configured, QListWidget *gallery) {
+	gallery->setCurrentRow(0);
+	if (configured) {
+		for (int i = 0; i < gallery->count(); ++i) {
+			if (gallery->item(i)->data(Qt::UserRole).value< ThemeInfo::StyleInfo >() == *configured) {
+				gallery->setCurrentRow(i);
+				break;
 			}
 		}
-	} else {
-		comboBox->setCurrentIndex(0); // "None"
+	}
+	if (gallery->currentItem()) {
+		gallery->scrollToItem(gallery->currentItem(), QAbstractItemView::PositionAtCenter);
 	}
 }
 
-
 void LookConfig::setActiveThemes(const std::optional< ThemeInfo::StyleInfo > configuredStyle,
 								 const std::optional< ThemeInfo::StyleInfo > configuredDarkStyle) {
-	selectThemeStyle(configuredStyle, qcbLightTheme);
-	selectThemeStyle(configuredDarkStyle, qcbDarkTheme);
+	selectThemeStyle(configuredStyle, lightGallery);
+	selectThemeStyle(configuredDarkStyle, darkGallery);
 }
 
 void LookConfig::reloadThemes() {
 	const ThemeMap themes = Themes::getThemes();
-
-	qcbLightTheme->clear();
-	qcbDarkTheme->clear();
-	qcbLightTheme->addItem(tr("None"));
-	qcbDarkTheme->addItem(tr("None"));
-	for (ThemeMap::const_iterator theme = themes.begin(); theme != themes.end(); ++theme) {
-		for (ThemeInfo::StylesMap::const_iterator styleit = theme->styles.begin(); styleit != theme->styles.end();
-			 ++styleit) {
-			qcbLightTheme->addItem(theme->name + QLatin1String(" - ") + styleit->name, QVariant::fromValue(*styleit));
-			qcbDarkTheme->addItem(theme->name + QLatin1String(" - ") + styleit->name, QVariant::fromValue(*styleit));
+	for (QListWidget *gallery : { lightGallery, darkGallery }) {
+		gallery->clear();
+		for (const auto &theme : themes) {
+			for (const auto &style : theme.styles) {
+				const QString label = theme.name + QLatin1Char(' ') + style.name;
+				const QIcon preview(style.preview.exists() ? style.preview.filePath() : QLatin1String("skin:mumble.svg"));
+				auto *item = new QListWidgetItem(preview, label, gallery);
+				item->setData(Qt::UserRole, QVariant::fromValue(style));
+				item->setToolTip(label.toHtmlEscaped());
+			}
 		}
 	}
 }
@@ -196,26 +196,6 @@ void LookConfig::load(const Settings &r) {
 	loadComboBox(qcbUserDrag, 0);
 
 	setStyleType(r.styleType);
-	// Load Layout checkbox state
-	switch (r.wlWindowLayout) {
-		case Settings::LayoutClassic:
-			qrbLClassic->setChecked(true);
-			break;
-		case Settings::LayoutStacked:
-			qrbLStacked->setChecked(true);
-			break;
-		case Settings::LayoutHybrid:
-			qrbLHybrid->setChecked(true);
-			break;
-		case Settings::LayoutCustom:
-		default:
-			s.wlWindowLayout = Settings::LayoutCustom;
-			qrbLCustom->setChecked(true);
-			break;
-	}
-	qcbLockLayout->setEnabled(r.wlWindowLayout == Settings::LayoutCustom);
-
-
 	for (int i = 0; i < qcbLanguage->count(); i++) {
 		if (qcbLanguage->itemData(i).toString() == r.qsLanguage) {
 			loadComboBox(qcbLanguage, i);
@@ -235,6 +215,10 @@ void LookConfig::load(const Settings &r) {
 	loadCheckBox(qcbEnableDeveloperMenu, r.bEnableDeveloperMenu);
 	loadCheckBox(qcbLockLayout, (r.wlWindowLayout == Settings::LayoutCustom) && r.bLockLayout);
 	loadCheckBox(qcbRestoreWindowState, !r.preventWindowStates);
+	loadCheckBox(qcbCustomTitleBar, r.bCustomTitleBar);
+	loadCheckBox(qcbSidebarLayout, r.bSidebarLayout);
+	qcbLockLayout->setVisible(!r.bSidebarLayout && r.wlWindowLayout == Settings::LayoutCustom);
+	qcbShowTransmitModeComboBox->setVisible(!r.bSidebarLayout);
 	loadCheckBox(qcbHideTray, r.bHideInTray);
 	loadCheckBox(qcbStateInTray, r.bStateInTray);
 	loadCheckBox(qcbShowUserCount, r.bShowUserCount);
@@ -287,17 +271,6 @@ void LookConfig::save() const {
 		s.requireRestartToApply = true;
 	}
 
-	// Save Layout radioboxes state
-	if (qrbLClassic->isChecked()) {
-		s.wlWindowLayout = Settings::LayoutClassic;
-	} else if (qrbLStacked->isChecked()) {
-		s.wlWindowLayout = Settings::LayoutStacked;
-	} else if (qrbLHybrid->isChecked()) {
-		s.wlWindowLayout = Settings::LayoutHybrid;
-	} else {
-		s.wlWindowLayout = Settings::LayoutCustom;
-	}
-
 	s.ceExpand      = static_cast< Settings::ChannelExpand >(qcbExpand->currentIndex());
 	s.ceChannelDrag = static_cast< Settings::ChannelDrag >(qcbChannelDrag->currentIndex());
 	s.ceUserDrag    = static_cast< Settings::ChannelDrag >(qcbUserDrag->currentIndex());
@@ -312,6 +285,8 @@ void LookConfig::save() const {
 	s.bEnableDeveloperMenu      = qcbEnableDeveloperMenu->isChecked();
 	s.bLockLayout               = qcbLockLayout->isChecked();
 	s.preventWindowStates       = !qcbRestoreWindowState->isChecked();
+	s.bCustomTitleBar           = qcbCustomTitleBar->isChecked();
+	s.bSidebarLayout            = qcbSidebarLayout->isChecked();
 	s.bHideInTray               = qcbHideTray->isChecked();
 	s.bStateInTray              = qcbStateInTray->isChecked();
 	s.bShowUserCount            = qcbShowUserCount->isChecked();
@@ -329,17 +304,13 @@ void LookConfig::save() const {
 	}
 	s.styleType = styleType;
 
-	QVariant themeData = qcbLightTheme->itemData(qcbLightTheme->currentIndex());
-	if (themeData.isNull()) {
-		s.requireThemeApplication |= Themes::setConfiguredStyle(s, std::nullopt);
-	} else {
+	QVariant themeData = lightGallery->currentIndex().data(Qt::UserRole);
+	if (themeData.isValid()) {
 		s.requireThemeApplication |= Themes::setConfiguredStyle(s, themeData.value< ThemeInfo::StyleInfo >());
 	}
 
-	QVariant darkThemeData = qcbDarkTheme->itemData(qcbDarkTheme->currentIndex());
-	if (darkThemeData.isNull()) {
-		s.requireThemeApplication |= Themes::setConfiguredDarkStyle(s, std::nullopt);
-	} else {
+	QVariant darkThemeData = darkGallery->currentIndex().data(Qt::UserRole);
+	if (darkThemeData.isValid()) {
 		s.requireThemeApplication |= Themes::setConfiguredDarkStyle(s, darkThemeData.value< ThemeInfo::StyleInfo >());
 	}
 
@@ -371,47 +342,31 @@ void LookConfig::accept() const {
 }
 
 StyleType LookConfig::getStyleType() const {
-	if (qrbAutoStyle->isChecked()) {
+	if (followSystem->isChecked()) {
 		return StyleType::Auto;
 	}
-	if (qrbDarkStyle->isChecked()) {
-		return StyleType::Dark;
-	}
-	if (qrbLightStyle->isChecked()) {
-		return StyleType::Light;
-	}
-	qWarning() << "Something went wrong fetching the StyleType, resorting to Auto";
-	assert(false);
-	return StyleType::Auto;
+	return themePages->currentWidget() == darkPage ? StyleType::Dark : StyleType::Light;
 }
 
 void LookConfig::setStyleType(StyleType styleType) const {
-	switch (styleType) {
-		case StyleType::Light:
-			qrbLightStyle->setChecked(true);
-			break;
-		case StyleType::Dark:
-			qrbDarkStyle->setChecked(true);
-			break;
-		case StyleType::Auto:
-			qrbAutoStyle->setChecked(true);
-			break;
-	}
+	const bool automatic = styleType == StyleType::Auto;
+	followSystem->setChecked(automatic);
+	themePages->tabBar()->setVisible(automatic);
+	const bool dark = automatic ? Themes::detectSystemDarkTheme() : styleType == StyleType::Dark;
+	themePages->setCurrentWidget(dark ? darkPage : lightPage);
 }
 
 void LookConfig::themeDirectoryChanged() {
-	qWarning() << "Theme directory changed";
-	reloadThemes();
-
 	auto toOptionalStyle = [](const QVariant &variant) -> std::optional< ThemeInfo::StyleInfo > {
 		return variant.isNull() ? std::nullopt : std::optional(variant.value< ThemeInfo::StyleInfo >());
 	};
 
 	const std::optional< ThemeInfo::StyleInfo > configuredStyle =
-		toOptionalStyle(qcbLightTheme->itemData(qcbLightTheme->currentIndex()));
+		toOptionalStyle(lightGallery->currentIndex().data(Qt::UserRole));
 	const std::optional< ThemeInfo::StyleInfo > configuredDarkStyle =
-		toOptionalStyle(qcbDarkTheme->itemData(qcbDarkTheme->currentIndex()));
+		toOptionalStyle(darkGallery->currentIndex().data(Qt::UserRole));
 
+	reloadThemes();
 	setActiveThemes(configuredStyle, configuredDarkStyle);
 }
 

@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "Meta.h"
+#include "ServerAvatar.h"
 
 #include "Connection.h"
 #include "EnvUtils.h"
@@ -335,6 +336,25 @@ void MetaParams::read(QString fname) {
 	iMaxListenerProxiesPerUser = typeCheckedFromSettings("listenersperuser", iMaxListenerProxiesPerUser);
 	qsWelcomeText              = typeCheckedFromSettings("welcometext", qsWelcomeText);
 	qsWelcomeTextFile          = typeCheckedFromSettings("welcometextfile", qsWelcomeTextFile);
+
+	serverDescription = typeCheckedFromSettings("serverdescription", QString()).trimmed().toUtf8();
+	if (serverDescription.size() > 4096) {
+		qWarning("Ignoring serverdescription. Expected at most 4096 UTF-8 bytes.");
+		serverDescription.clear();
+	}
+	serverAvatar.clear();
+	const QString avatarPath = typeCheckedFromSettings("serveravatar", QString());
+	if (!avatarPath.isEmpty()) {
+		QFile avatar(qdBasePath.absoluteFilePath(avatarPath));
+		if (QFileInfo(avatar).isFile() && avatar.open(QIODevice::ReadOnly)) {
+			serverAvatar = avatar.read(ServerAvatar::MaxBytes + 1);
+		}
+		if (!ServerAvatar::hasValidHeader(serverAvatar)) {
+			serverAvatar.clear();
+			qWarning("Ignoring serveravatar. Expected a readable 256x256 PNG up to 256 KiB.");
+		}
+	}
+
 	bCertRequired              = typeCheckedFromSettings("certrequired", bCertRequired);
 	bForceExternalAuth         = typeCheckedFromSettings("forceExternalAuth", bForceExternalAuth);
 
@@ -664,12 +684,6 @@ bool MetaParams::loadSSLSettings() {
 #else
 		tmpCiphers = ciphers;
 #endif
-
-		QStringList pref;
-		for (const QSslCipher &c : tmpCiphers) {
-			pref << c.name();
-		}
-		qWarning("MetaParams: TLS cipher preference is \"%s\"", qPrintable(pref.join(QLatin1String(":"))));
 	}
 
 	qscCert         = tmpCert;

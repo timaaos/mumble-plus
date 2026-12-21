@@ -24,6 +24,7 @@ private:
 
 public:
 	UserDelegate(QObject *parent);
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const Q_DECL_OVERRIDE;
 	void adjustIcons(int iconTotalDimension, int iconIconPadding, int iconIconDimension);
 
@@ -49,6 +50,10 @@ protected:
 
 public:
 	UserView(QWidget *);
+	void setProfileClearance(int height) {
+		setViewportMargins(0, 0, 0, height);
+		adjustIcons();
+	}
 	void keyboardSearch(const QString &search) Q_DECL_OVERRIDE;
 	void dataChanged(const QModelIndex &topLeft, const QModelIndex &bottomRight,
 					 const QVector< int > &roles = QVector< int >()) Q_DECL_OVERRIDE;

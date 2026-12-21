@@ -3,6 +3,9 @@
 These are instructions for performing a regular build using the libraries that are shipped with your distribution. For instructions to build a static
 version of Mumble, checkout [this file](build_static.md).
 
+For this fork's NixOS development shell and Linux client/server build preset, see
+[Developing the custom fork](../custom-fork.md#linux-development-baseline).
+
 ## Dependencies
 
 <details>

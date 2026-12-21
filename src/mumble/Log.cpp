@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "Log.h"
+#include "ChatImages.h"
 
 #include "Accessibility.h"
 #include "AudioOutput.h"
@@ -360,7 +361,8 @@ void LogConfig::on_qtwMessages_itemClicked(QTreeWidgetItem *item, int column) {
 	if (item && item != allMessagesItem && column == ColStaticSoundPath) {
 		AudioOutputPtr ao = Global::get().ao;
 		if (ao) {
-			if (!ao->playSample(item->text(ColStaticSoundPath), Global::get().s.notificationVolume)) {
+			const QString path = item->text(ColStaticSoundPath);
+			if (path.trimmed().isEmpty() || !ao->playSample(path, Global::get().s.notificationVolume)) {
 				browseForAudioFile();
 			}
 		}
@@ -674,6 +676,9 @@ QString Log::validHtml(const QString &html, QTextCursor *tc) {
 		}
 	}
 
+	if (tc && Global::get().mw && tc->document() == Global::get().mw->qteLog->document()) {
+		ChatImages::constrain(qtd);
+	}
 	qtd.adjustSize();
 	QSizeF s = qtd.size();
 
@@ -893,9 +898,12 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 			QString sSound    = Global::get().s.qmMessageSounds.value(mt);
 			AudioOutputPtr ao = Global::get().ao;
 
-			if (!ao || !ao->playSample(sSound, Global::get().s.notificationVolume)) {
-				qWarning() << "Sound file" << sSound << "is not a valid audio file, fallback to TTS.";
-				flags ^= Settings::LogSoundfile | Settings::LogTTS; // Fallback to TTS
+			const bool hasSound = !sSound.trimmed().isEmpty();
+			if (!hasSound || !ao || !ao->playSample(sSound, Global::get().s.notificationVolume)) {
+				if (hasSound && ao) {
+					qWarning() << "Could not play notification sound" << sSound << "falling back to TTS.";
+				}
+				flags |= Settings::LogTTS;
 			}
 		}
 	} else if (!Global::get().s.bTTSMessageReadBack) {

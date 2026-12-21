@@ -1,0 +1,69 @@
+{
+  "Catppuccin": {
+    "Latte": {
+      "window": "#e0e3ed", "base": "#f7f8fc", "avatar": "#a09bb7", "speaking": "#005639", "surface": "#dce0e8",
+      "text": "#4c4f69", "muted": "#5c5f77", "border": "#9ca0b0",
+      "accent": "#8839ef", "accent_text": "#ffffff", "link": "#1e66f5"
+    },
+    "Frappe": {
+      "window": "#383d53", "base": "#242736", "avatar": "#686886", "speaking": "#90e6be", "surface": "#414559",
+      "text": "#c6d0f5", "muted": "#b5bfe2", "border": "#626880",
+      "accent": "#ca9ee6", "accent_text": "#232634", "link": "#8caaee"
+    },
+    "Macchiato": {
+      "window": "#30334b", "base": "#1b1c2b", "avatar": "#646282", "speaking": "#8ee8bf", "surface": "#363a4f",
+      "text": "#cad3f5", "muted": "#a5adcb", "border": "#5b6078",
+      "accent": "#c6a0f6", "accent_text": "#181926", "link": "#8aadf4"
+    },
+    "Mocha": {
+      "window": "#29293e", "base": "#14141f", "avatar": "#645e80", "speaking": "#a6e3a1", "surface": "#313244",
+      "text": "#cdd6f4", "muted": "#a6adc8", "border": "#585b70",
+      "accent": "#cba6f7", "accent_text": "#11111b", "link": "#89b4fa"
+    }
+  },
+  "Dracula": {
+    "Dark": {
+      "window": "#353748", "base": "#1b1c26", "avatar": "#6d6084", "speaking": "#50fa7b", "surface": "#44475a",
+      "text": "#f8f8f2", "muted": "#b1b5cc", "border": "#6272a4",
+      "accent": "#bd93f9", "accent_text": "#282a36", "link": "#8be9fd"
+    }
+  },
+  "Discord": {
+    "Dark": {
+      "window": "#36393f", "base": "#222428", "avatar": "#5d6384", "speaking": "#63e6ac", "surface": "#404249",
+      "text": "#f2f3f5", "muted": "#b5bac1", "border": "#6d6f78",
+      "accent": "#4856cd", "accent_text": "#ffffff", "link": "#00b0f4"
+    }
+  },
+  "Gruvbox": {
+    "Dark": {
+      "window": "#35332f", "base": "#1c1c1b", "avatar": "#796448", "speaking": "#b8e06a", "surface": "#3c3836",
+      "text": "#ebdbb2", "muted": "#bdae93", "border": "#7c6f64",
+      "accent": "#fabd2f", "accent_text": "#282828", "link": "#83a598"
+    },
+    "Light": {
+      "window": "#ebdbb2", "base": "#fff6da", "avatar": "#af9870", "speaking": "#005344", "surface": "#ebdbb2",
+      "text": "#3c3836", "muted": "#665c54", "border": "#928374",
+      "accent": "#714800", "accent_text": "#fbf1c7", "link": "#076678"
+    }
+  },
+  "Solarized": {
+    "Dark": {
+      "window": "#003846", "base": "#001f28", "avatar": "#476770", "speaking": "#66e4cf", "surface": "#164450",
+      "text": "#aab8b8", "muted": "#aab8b8", "border": "#657b83",
+      "accent": "#b58900", "accent_text": "#002b36", "link": "#58b6e5"
+    },
+    "Light": {
+      "window": "#e7e0cb", "base": "#fff9ec", "avatar": "#90a5a5", "speaking": "#005963", "surface": "#e1dbc8",
+      "text": "#4d626a", "muted": "#4d626a", "border": "#839496",
+      "accent": "#006ba6", "accent_text": "#fdf6e3", "link": "#006ba6"
+    }
+  },
+  "Nord": {
+    "Dark": {
+      "window": "#363e4e", "base": "#202630", "avatar": "#596d82", "speaking": "#a3e6c3", "surface": "#3b4252",
+      "text": "#eceff4", "muted": "#d8dee9", "border": "#616e88",
+      "accent": "#88c0d0", "accent_text": "#2e3440", "link": "#8fbcbb"
+    }
+  }
+}

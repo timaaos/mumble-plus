@@ -241,203 +241,40 @@
     </widget>
    </item>
    <item row="0" column="0" colspan="2">
-    <widget class="QGroupBox" name="qgbLayout">
-     <property name="title">
-      <string>Layout</string>
-     </property>
-     <layout class="QGridLayout" name="gridLayoutLayout">
-      <item row="0" column="5">
-       <widget class="QLabel" name="qlLHybrid">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="pixmap">
-         <pixmap>skin:layout_hybrid.svg</pixmap>
-        </property>
-        <property name="scaledContents">
-         <bool>false</bool>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="5">
-       <widget class="QRadioButton" name="qrbLHybrid">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Hybrid</string>
-        </property>
-        <property name="iconSize">
-         <size>
-          <width>64</width>
-          <height>64</height>
-         </size>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="7">
-       <widget class="QRadioButton" name="qrbLCustom">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Custom</string>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="7">
-       <widget class="QLabel" name="qlLCustom">
-        <property name="text">
-         <string/>
-        </property>
-        <property name="pixmap">
-         <pixmap>skin:layout_custom.svg</pixmap>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="3">
-       <widget class="QRadioButton" name="qrbLStacked">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Stacked</string>
-        </property>
-        <property name="iconSize">
-         <size>
-          <width>64</width>
-          <height>64</height>
-         </size>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="1">
-       <widget class="QRadioButton" name="qrbLClassic">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Classic</string>
-        </property>
-        <property name="iconSize">
-         <size>
-          <width>64</width>
-          <height>64</height>
-         </size>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="2">
-       <spacer name="horizontalSpacer_4">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
+    <widget class="QGroupBox" name="themeGroup">
+     <property name="title"><string>Themes</string></property>
+     <layout class="QGridLayout" name="themeLayout" columnstretch="1,0">
       <item row="0" column="1">
-       <widget class="QLabel" name="qlLClassic">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="pixmap">
-         <pixmap>skin:layout_classic.svg</pixmap>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="3">
-       <widget class="QLabel" name="qlLStacked">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
+       <widget class="QPushButton" name="qpbThemesDirectory">
+        <property name="accessibleName">
+         <string>Open the themes directory in the systems file manager</string>
         </property>
         <property name="text">
-         <string/>
-        </property>
-        <property name="pixmap">
-         <pixmap>skin:layout_stacked.svg</pixmap>
+         <string>Open Themes Directory</string>
         </property>
        </widget>
       </item>
-      <item row="1" column="4">
-       <spacer name="horizontalSpacer_5">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
+      <item row="0" column="0">
+       <widget class="QCheckBox" name="followSystem">
+        <property name="text"><string>Switch themes with the system</string></property>
+       </widget>
       </item>
-      <item row="1" column="0">
-       <spacer name="horizontalSpacer_2">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item row="1" column="8">
-       <spacer name="horizontalSpacer_3">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item row="1" column="6">
-       <spacer name="horizontalSpacer_6">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
+      <item row="1" column="0" colspan="2">
+       <widget class="QTabWidget" name="themePages">
+        <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+        <widget class="QWidget" name="lightPage">
+         <attribute name="title"><string>Light</string></attribute>
+         <layout class="QVBoxLayout" name="lightGalleryLayout">
+          <item><widget class="ThemeGallery" name="lightGallery"/></item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="darkPage">
+         <attribute name="title"><string>Dark</string></attribute>
+         <layout class="QVBoxLayout" name="darkGalleryLayout">
+          <item><widget class="ThemeGallery" name="darkGallery"/></item>
+         </layout>
+        </widget>
+       </widget>
       </item>
      </layout>
     </widget>
@@ -1070,22 +907,23 @@
       <string>Look and Feel</string>
      </property>
      <layout class="QGridLayout" name="gridLayout">
-      <item row="5" column="1">
-       <widget class="MUComboBox" name="qcbDarkTheme">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
+      <item row="13" column="0" colspan="2">
+       <widget class="QCheckBox" name="qcbSidebarLayout">
+        <property name="text">
+         <string>Use channel sidebar layout</string>
         </property>
         <property name="toolTip">
-         <string>Dark theme to use to style the user interface</string>
+         <string>Show channels and your voice controls on the left, with chat and video on the right. Disable to restore your previous layout.</string>
         </property>
-        <property name="whatsThis">
-         <string>&lt;b&gt;Configures which theme the Mumble user interface should be styled with when it’s in the Dark theme&lt;/b&gt;&lt;br /&gt;Mumble will pick up themes from certain directories and display them in this list. The one you select will be used to customize the visual appearance of Mumble. This includes colors, icons and more.</string>
+       </widget>
+      </item>
+      <item row="12" column="0" colspan="2">
+       <widget class="QCheckBox" name="qcbCustomTitleBar">
+        <property name="text">
+         <string>Use themed window title bar</string>
         </property>
-        <property name="accessibleName">
-         <string>Mumble theme</string>
+        <property name="toolTip">
+         <string>Use consistent window controls that match the theme. Disable to use your desktop's native title bar.</string>
         </property>
        </widget>
       </item>
@@ -1096,25 +934,6 @@
         </property>
         <property name="buddy">
          <cstring>qcbLanguage</cstring>
-        </property>
-       </widget>
-      </item>
-      <item row="3" column="1">
-       <widget class="MUComboBox" name="qcbLightTheme">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="toolTip">
-         <string>Light theme to use to style the user interface</string>
-        </property>
-        <property name="whatsThis">
-         <string>&lt;b&gt;Configures which theme the Mumble user interface should be styled with&lt;/b&gt;&lt;br /&gt;Mumble will pick up themes from certain directories and display them in this list. The one you select will be used to customize the visual appearance of Mumble. This includes colors, icons and more.</string>
-        </property>
-        <property name="accessibleName">
-         <string>Mumble theme</string>
         </property>
        </widget>
       </item>
@@ -1131,30 +950,10 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="0">
-       <widget class="QLabel" name="qliThemeStyle">
-        <property name="text">
-         <string>Theme</string>
-        </property>
-        <property name="buddy">
-         <cstring>qgbStylePicker</cstring>
-        </property>
-       </widget>
-      </item>
       <item row="11" column="0" colspan="2">
        <widget class="QCheckBox" name="qcbShowTransmitModeComboBox">
         <property name="text">
          <string>Show transmit mode dropdown in toolbar</string>
-        </property>
-       </widget>
-      </item>
-      <item row="5" column="0">
-       <widget class="QLabel" name="qliDarkTheme">
-        <property name="text">
-         <string>Dark Theme</string>
-        </property>
-        <property name="buddy">
-         <cstring>qcbDarkTheme</cstring>
         </property>
        </widget>
       </item>
@@ -1165,110 +964,6 @@
         </property>
         <property name="text">
          <string>Optimize for high contrast</string>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="0" colspan="2">
-       <widget class="QWidget" name="qgbStylePicker" native="true">
-        <layout class="QGridLayout" name="gridLayout_9">
-         <item row="2" column="2">
-          <widget class="QRadioButton" name="qrbAutoStyle">
-           <property name="whatsThis">
-            <string>Sets the theme automatically based on the system theme.</string>
-           </property>
-           <property name="accessibleName">
-            <string>Automatic theme based on system theme</string>
-           </property>
-           <property name="text">
-            <string>Auto</string>
-           </property>
-          </widget>
-         </item>
-         <item row="2" column="1">
-          <widget class="QRadioButton" name="qrbDarkStyle">
-           <property name="whatsThis">
-            <string>Sets the theme to the configured dark theme setting</string>
-           </property>
-           <property name="accessibleName">
-            <string>Dark Theme</string>
-           </property>
-           <property name="text">
-            <string>Dark</string>
-           </property>
-          </widget>
-         </item>
-         <item row="2" column="0">
-          <widget class="QRadioButton" name="qrbLightStyle">
-           <property name="whatsThis">
-            <string>Sets the theme to the configured light theme setting</string>
-           </property>
-           <property name="accessibleName">
-            <string>Light Theme</string>
-           </property>
-           <property name="text">
-            <string>Light</string>
-           </property>
-          </widget>
-         </item>
-         <item row="1" column="2">
-          <widget class="ClickableLabel" name="qlLAutoTheme">
-           <property name="sizePolicy">
-            <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-             <horstretch>0</horstretch>
-             <verstretch>0</verstretch>
-            </sizepolicy>
-           </property>
-           <property name="pixmap">
-            <pixmap>skin:theme_auto.svg</pixmap>
-           </property>
-          </widget>
-         </item>
-         <item row="1" column="1">
-          <widget class="ClickableLabel" name="qlLDarkTheme">
-           <property name="sizePolicy">
-            <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-             <horstretch>0</horstretch>
-             <verstretch>0</verstretch>
-            </sizepolicy>
-           </property>
-           <property name="pixmap">
-            <pixmap>skin:theme_dark.svg</pixmap>
-           </property>
-          </widget>
-         </item>
-         <item row="1" column="0">
-          <widget class="ClickableLabel" name="qlLLightTheme">
-           <property name="sizePolicy">
-            <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-             <horstretch>0</horstretch>
-             <verstretch>0</verstretch>
-            </sizepolicy>
-           </property>
-           <property name="pixmap">
-            <pixmap>skin:theme_light.svg</pixmap>
-           </property>
-          </widget>
-         </item>
-        </layout>
-       </widget>
-      </item>
-      <item row="3" column="0">
-       <widget class="QLabel" name="qliLightTheme">
-        <property name="text">
-         <string>Light Theme</string>
-        </property>
-        <property name="buddy">
-         <cstring>qcbLightTheme</cstring>
-        </property>
-       </widget>
-      </item>
-      <item row="7" column="0" colspan="2">
-       <widget class="QPushButton" name="qpbThemesDirectory">
-        <property name="accessibleName">
-         <string>Open the themes directory in the systems file manager</string>
-        </property>
-        <property name="text">
-         <string>Open Themes Directory</string>
         </property>
        </widget>
       </item>
@@ -1284,21 +979,15 @@
    <header>widgets/MUComboBox.h</header>
   </customwidget>
   <customwidget>
-   <class>ClickableLabel</class>
-   <extends>QLabel</extends>
-   <header>ClickableLabel.h</header>
+   <class>ThemeGallery</class>
+   <extends>QListWidget</extends>
+   <header>ThemeGallery.h</header>
   </customwidget>
  </customwidgets>
  <tabstops>
-  <tabstop>qrbLClassic</tabstop>
-  <tabstop>qrbLStacked</tabstop>
-  <tabstop>qrbLHybrid</tabstop>
-  <tabstop>qrbLCustom</tabstop>
-  <tabstop>qrbLightStyle</tabstop>
-  <tabstop>qrbDarkStyle</tabstop>
-  <tabstop>qrbAutoStyle</tabstop>
-  <tabstop>qcbLightTheme</tabstop>
-  <tabstop>qcbDarkTheme</tabstop>
+  <tabstop>followSystem</tabstop>
+  <tabstop>lightGallery</tabstop>
+  <tabstop>darkGallery</tabstop>
   <tabstop>qpbThemesDirectory</tabstop>
   <tabstop>qcbLanguage</tabstop>
   <tabstop>qcbHighContrast</tabstop>

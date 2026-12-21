@@ -12,7 +12,10 @@
 #include <QtCore/QSet>
 #include <QtGui/QIcon>
 
+#include <memory>
 #include <optional>
+
+class Avatar;
 
 class User;
 class ClientUser;
@@ -28,6 +31,7 @@ public:
 	ClientUser *pUser;
 
 	bool isListener;
+	std::unique_ptr< Avatar > avatar;
 
 	bool bCommentSeen;
 
@@ -104,6 +108,13 @@ protected:
 	void removeChannelListener(ModelItem *item, ModelItem *citem = nullptr);
 
 public:
+	static constexpr int CommentRole = Qt::UserRole + 3;
+	static constexpr int ServerRole = Qt::UserRole + 2;
+	static QString serverTitle();
+	void refreshIcons();
+	static constexpr int AvatarRole = Qt::UserRole + 1;
+	QIcon avatarFor(ClientUser *user) const;
+	void refreshAvatar(ClientUser *user);
 	UserModel(QObject *parent = 0);
 	~UserModel() Q_DECL_OVERRIDE;
 
@@ -216,6 +227,8 @@ public slots:
 	void updateOverlay() const;
 	void forceVisualUpdate(Channel *c = nullptr);
 signals:
+	void avatarChanged(ClientUser *user) const;
+	void commentReceived(ClientUser *user);
 	/// A signal emitted whenever a user is added to the model.
 	///
 	/// @param userSessionID The ID of that user's session

@@ -103,9 +103,9 @@ if(APPLE AND MUMBLE_TARGET_ARCH MATCHES ";")
 endif()
 
 if(NOT ${CMAKE_SYSTEM_NAME} STREQUAL "OpenBSD" AND NOT APPLE)
-	option(overlay "Build overlay." ${client})
+	option(overlay "Build overlay." OFF)
 	if(64_BIT AND NOT MUMBLE_TARGET_ARCH STREQUAL "arm64")
-		option(overlay-xcompile "Build 32 bit overlay library, necessary for the overlay to work with 32 bit processes." ${client})
+		option(overlay-xcompile "Build 32 bit overlay library, necessary for the overlay to work with 32 bit processes." OFF)
 	endif()
 endif()
 

@@ -6,6 +6,7 @@
 #ifndef MUMBLE_MUMBLE_SERVERHANDLER_H_
 #define MUMBLE_MUMBLE_SERVERHANDLER_H_
 
+#include <QIcon>
 #include <QtCore/QtGlobal>
 
 #ifdef Q_OS_WIN
@@ -114,6 +115,7 @@ protected:
 	void handleVoicePacket(const Mumble::Protocol::AudioData &audioData);
 
 public:
+	QIcon serverAvatar;
 	Timer tTimestamp;
 	int iInFlightTCPPings;
 	QTimer *tConnectionTimeoutTimer;

@@ -8,6 +8,9 @@
 /// in this file, can be found in the src/Mumble.proto file.
 
 #include "ACLEditor.h"
+#include "Avatar.h"
+#include "ServerAvatar.h"
+#include "ServerProfile.h"
 #include "About.h"
 #include "AudioInput.h"
 #include "AudioStats.h"
@@ -127,6 +130,36 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 		return;
 	}
 	Global::get().uiSession = msg.session();
+	m_serverDescription.clear();
+	if (msg.has_server_description() && msg.server_description().size() <= 4096) {
+		m_serverDescription = u8(msg.server_description());
+	}
+	auto &badge = Global::get().sh->serverAvatar;
+	badge = QIcon();
+	QByteArray profileImage;
+	if (msg.has_server_avatar() && msg.server_avatar().size() <= ServerAvatar::MaxBytes) {
+		const QByteArray png = QByteArray::fromStdString(msg.server_avatar());
+		if (ServerAvatar::hasValidHeader(png)) {
+			const QImage image = QImage::fromData(png, "PNG");
+			if (image.size() == QSize(256, 256)) {
+				badge = Avatar::displayIcon(QIcon(QPixmap::fromImage(image)));
+				profileImage = png;
+			}
+		}
+	}
+
+	const QUrl endpoint = Global::get().sh->getServerURL();
+	if (!endpoint.host().isEmpty()) {
+		QString description = m_serverDescription;
+		if (Qt::mightBeRichText(description)) {
+			LogDocument document;
+			QTextCursor cursor(&document);
+			Log::validHtml(description, &cursor);
+			description = document.toPlainText();
+		}
+		const auto port = static_cast< unsigned short >(endpoint.port(Mumble::DEFAULT_PORT));
+		ServerProfile::save(*Global::get().db, ServerProfile::key(endpoint.host(), port), profileImage, description);
+	}
 
 	// Send an initial ping and establish the UDP connection unless TCP mode is forced
 	Global::get().sh->sendPing();
@@ -190,6 +223,7 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 
 	Global::get().sh->setServerSynchronized(true);
 
+	setProperty("profilePublished", false);
 	emit serverSynchronized();
 }
 
@@ -217,6 +251,10 @@ void MainWindow::msgServerConfig(const MumbleProto::ServerConfig &msg) {
 		Global::get().uiMaxUsers = msg.max_users();
 	if (msg.has_recording_allowed()) {
 		Global::get().mw->enableRecording(msg.recording_allowed());
+	}
+	if (!property("profilePublished").toBool() && Global::get().uiSession) {
+		setProperty("profilePublished", true);
+		publishProfile();
 	}
 }
 
@@ -811,6 +849,9 @@ void MainWindow::msgUserState(const MumbleProto::UserState &msg) {
 #ifdef USE_OVERLAY
 		Global::get().o->verifyTexture(pDst);
 #endif
+	}
+	if (msg.has_texture_hash() || msg.has_texture()) {
+		pmModel->refreshAvatar(pDst);
 	}
 	if (msg.has_comment_hash())
 		pmModel->setCommentHash(pDst, blob(msg.comment_hash()));

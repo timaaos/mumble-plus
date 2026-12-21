@@ -1862,8 +1862,7 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 		}
 	}
 
-#ifdef QT_NO_DEBUG
-#	define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                          \
+#define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                          \
 		case Mumble::Protocol::TCPMessageType::name: {                                       \
 			MumbleProto::name msg;                                                           \
 			if (msg.ParseFromArray(qbaMsg.constData(), static_cast< int >(qbaMsg.size()))) { \
@@ -1872,21 +1871,7 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 			}                                                                                \
 			break;                                                                           \
 		}
-#else
-#	define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                          \
-		case Mumble::Protocol::TCPMessageType::name: {                                       \
-			MumbleProto::name msg;                                                           \
-			if (msg.ParseFromArray(qbaMsg.constData(), static_cast< int >(qbaMsg.size()))) { \
-				if (type != Mumble::Protocol::TCPMessageType::Ping) {                        \
-					printf("== %s:\n", #name);                                               \
-					msg.PrintDebugString();                                                  \
-				}                                                                            \
-				msg.DiscardUnknownFields();                                                  \
-				msg##name(u, msg);                                                           \
-			}                                                                                \
-			break;                                                                           \
-		}
-#endif
+
 
 	switch (type) { MUMBLE_ALL_TCP_MESSAGES }
 

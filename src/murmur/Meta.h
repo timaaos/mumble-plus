@@ -67,6 +67,8 @@ public:
 	int kdfIterations;
 	bool bAllowHTML;
 	QString qsPassword;
+	QByteArray serverAvatar;
+	QByteArray serverDescription;
 	QString qsWelcomeText;
 	QString qsWelcomeTextFile;
 	bool bCertRequired;

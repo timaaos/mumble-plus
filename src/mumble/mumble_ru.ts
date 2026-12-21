@@ -3168,6 +3168,54 @@ Are you sure you wish to replace your certificate?
 <context>
     <name>ConnectDialog</name>
     <message>
+        <source>Search servers</source>
+        <translation>Поиск серверов</translation>
+    </message>
+    <message>
+        <source>Show public servers</source>
+        <translation>Показать публичные серверы</translation>
+    </message>
+    <message>
+        <source>Enable public server pings…</source>
+        <translation>Включить проверку пинга…</translation>
+    </message>
+    <message>
+        <source>Retry public server list</source>
+        <translation>Повторить загрузку серверов</translation>
+    </message>
+    <message>
+        <source>Checking latency and user counts shares your IP address with every public server. Enable these checks?</source>
+        <translation>Для проверки пинга и числа пользователей ваш IP-адрес будет отправлен каждому публичному серверу. Включить проверку?</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Серверы</translation>
+    </message>
+    <message>
+        <source>Add server</source>
+        <translation>Добавить сервер</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Изменить</translation>
+    </message>
+    <message>
+        <source>Username   %1</source>
+        <translation>Имя   %1</translation>
+    </message>
+    <message>
+        <source>Users   %1 / %2</source>
+        <translation>Пользователи   %1 / %2</translation>
+    </message>
+    <message>
+        <source>Latency   %1 ms</source>
+        <translation>Пинг   %1 мс</translation>
+    </message>
+    <message>
+        <source>Select a server to see its details.</source>
+        <translation>Выберите сервер, чтобы увидеть подробности.</translation>
+    </message>
+    <message>
         <source>Connecting to %1</source>
         <translation>Подключение к %1</translation>
     </message>

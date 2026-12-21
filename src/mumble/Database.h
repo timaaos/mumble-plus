@@ -39,6 +39,8 @@ public:
 	void setFavorites(const QList< FavoriteServer > &servers);
 	void addFavorite(const FavoriteServer &server);
 	bool isFavorite(const QString &hostname, unsigned short port);
+	QString serverPassword(const QString &host, unsigned short port);
+	void saveServerPassword(const QString &host, unsigned short port, const QString &password);
 	void setPassword(const QString &host, unsigned short port, const QString &user, const QString &pw);
 	bool fuzzyMatch(QString &name, QString &user, QString &pw, QString &host, unsigned short port);
 

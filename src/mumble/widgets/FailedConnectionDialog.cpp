@@ -10,9 +10,9 @@
 #include "Global.h"
 
 #include <QAction>
-#include <QFont>
 #include <QLineEdit>
 #include <QObject>
+#include <QPointer>
 #include <QPushButton>
 
 FailedConnectionDialog::FailedConnectionDialog(ConnectDetails details, ConnectionFailType type, QWidget *parent)
@@ -25,27 +25,12 @@ FailedConnectionDialog::FailedConnectionDialog(ConnectDetails details, Connectio
 	userPasswordInput->setText(m_details.password);
 	serverPasswordInput->setText(m_details.password);
 
-	qcbSavePassword->setChecked(!Global::get().s.bSuppressIdentity);
-
-	const bool canSavePassword = Global::get().db->isFavorite(m_details.host, m_details.port);
-	qlSavePasswordNotice->setVisible(!canSavePassword);
-
-	if (!canSavePassword) {
-		qcbSavePassword->setEnabled(false);
-		qcbSavePassword->setChecked(false);
-
-		// Relative to the current font, so the user's font size settings are respected
-		QFont noticeFont = qlSavePasswordNotice->font();
-		noticeFont.setPointSizeF(noticeFont.pointSizeF() * 0.85);
-		qlSavePasswordNotice->setFont(noticeFont);
-
-		const QString notSavedReason = tr("Passwords can only be saved for servers in your favorites");
-		qcbSavePassword->setToolTip(notSavedReason);
-		qlSavePasswordNotice->setToolTip(notSavedReason);
-
-		userPasswordInput->setAccessibleDescription(notSavedReason);
-		serverPasswordInput->setAccessibleDescription(notSavedReason);
-	}
+	const bool serverLogin = type == ConnectionFailType::InvalidServerPassword && !Global::get().s.bSuppressIdentity
+							 && m_details.username.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) != 0;
+	qcbSavePassword->setVisible(serverLogin);
+	qcbSavePassword->setChecked(serverLogin);
+	qlSavePasswordNotice->setVisible(serverLogin);
+	qlSavePasswordNotice->setText(tr("Stored in the local Mumble database for all profiles on this device."));
 
 	connectSignals();
 
@@ -92,10 +77,27 @@ void FailedConnectionDialog::connectSignals() {
 }
 
 void FailedConnectionDialog::initiateReconnect() {
-	if (Global::get().db->isFavorite(m_details.host, m_details.port) && qcbSavePassword->isChecked()) {
-		Global::get().db->setPassword(m_details.host, m_details.port, m_details.username, m_details.password);
+	if (!qcbSavePassword->isHidden()) {
+		if (qcbSavePassword->isChecked()) {
+			// Only remember a server password after this handler has authenticated.
+			QPointer< ServerHandler > handler = Global::get().sh.get();
+			connect(
+				Global::get().mw, &MainWindow::serverSynchronized, this->parentWidget(),
+				[handler, details = m_details]() {
+					if (!handler || Global::get().sh.get() != handler)
+						return;
+					QString host, name, password;
+					unsigned short port;
+					handler->getConnectionInfo(host, port, name, password);
+					if (host == details.host && port == details.port && password == details.password
+						&& name == details.username)
+						Global::get().db->saveServerPassword(host, port, password);
+				},
+				Qt::SingleShotConnection);
+		} else {
+			Global::get().db->saveServerPassword(m_details.host, m_details.port, {});
+		}
 	}
-
 	Global::get().sh->setConnectionInfo(m_details.host, m_details.port, m_details.username, m_details.password);
 
 	// Reuse logic implemented for automatic reconnect attempts to actually perform the connection

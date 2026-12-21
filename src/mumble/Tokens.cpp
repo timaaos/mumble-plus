@@ -3,6 +3,7 @@
 // that can be found in the LICENSE file at the root of the
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
+#include "LocalProfiles.h"
 #include "Tokens.h"
 
 #include "Database.h"
@@ -12,7 +13,7 @@
 Tokens::Tokens(QWidget *p) : QDialog(p) {
 	setupUi(this);
 
-	qbaDigest          = Global::get().sh->qbaDigest;
+	qbaDigest          = LocalProfiles::tokenKey(Global::get().sh->qbaDigest);
 	QStringList tokens = Global::get().db->getTokens(qbaDigest);
 	tokens.sort();
 	for (const QString &qs : tokens) {

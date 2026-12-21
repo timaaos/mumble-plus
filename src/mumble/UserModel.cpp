@@ -6,6 +6,8 @@
 #include "UserModel.h"
 
 #include "Accessibility.h"
+#include "Avatar.h"
+#include "SkinColors.h"
 #include "Channel.h"
 #include "ClientUser.h"
 #include "Database.h"
@@ -25,7 +27,7 @@
 
 #include <QtCore/QMimeData>
 #include <QtCore/QStack>
-#include <QtGui/QImageReader>
+#include "ProfileDialog.h"
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QToolTip>
 #include <QtWidgets/QWhatsThis>
@@ -233,6 +235,17 @@ QString ModelItem::hash() const {
 }
 
 UserModel::UserModel(QObject *p) : QAbstractItemModel(p) {
+	refreshIcons();
+	ModelItem::bUsersTop = Global::get().s.bUserTop;
+
+	uiSessionComment    = 0;
+	iChannelDescription = -1;
+	bClicked            = false;
+
+	miRoot = new ModelItem(Channel::get(Mumble::ROOT_CHANNEL_ID));
+}
+
+void UserModel::refreshIcons() {
 	qiTalkingOff      = QIcon(QLatin1String("skin:talking_off.svg"));
 	qiTalkingOn       = QIcon(QLatin1String("skin:talking_on.svg"));
 	qiTalkingMuted    = QIcon(QLatin1String("skin:talking_muted.svg"));
@@ -240,7 +253,7 @@ UserModel::UserModel(QObject *p) : QAbstractItemModel(p) {
 	qiTalkingWhisper  = QIcon(QLatin1String("skin:talking_whisper.svg"));
 	qiPrioritySpeaker = QIcon(QLatin1String("skin:priority_speaker.svg"));
 	qiRecording       = QIcon(QLatin1String("skin:actions/media-record.svg"));
-	qiMutedPushToMute.addFile(QLatin1String("skin:muted_pushtomute.svg"));
+	qiMutedPushToMute = QIcon(QLatin1String("skin:muted_pushtomute.svg"));
 	qiMutedSelf       = QIcon(QLatin1String("skin:muted_self.svg"));
 	qiMutedServer     = QIcon(QLatin1String("skin:muted_server.svg"));
 	qiMutedLocal      = QIcon(QLatin1String("skin:muted_local.svg"));
@@ -260,14 +273,6 @@ UserModel::UserModel(QObject *p) : QAbstractItemModel(p) {
 	qiLock_locked     = QIcon(QLatin1String("skin:lock_locked.svg"));
 	qiLock_unlocked   = QIcon(QLatin1String("skin:lock_unlocked.svg"));
 	qiEar             = QIcon(QLatin1String("skin:ear.svg"));
-
-	ModelItem::bUsersTop = Global::get().s.bUserTop;
-
-	uiSessionComment    = 0;
-	iChannelDescription = -1;
-	bClicked            = false;
-
-	miRoot = new ModelItem(Channel::get(Mumble::ROOT_CHANNEL_ID));
 }
 
 UserModel::~UserModel() {
@@ -410,6 +415,63 @@ QModelIndex UserModel::getSelectedIndex() const {
 	return QModelIndex();
 }
 
+void UserModel::refreshAvatar(ClientUser *user) {
+	if (auto *item = ModelItem::c_qhUsers.value(user)) {
+		item->avatar.reset();
+		emit avatarChanged(user);
+	}
+}
+
+QIcon UserModel::avatarFor(ClientUser *user) const {
+	auto *item = ModelItem::c_qhUsers.value(user);
+	const auto state = user->uiSession == Global::get().uiSession && user->bSelfMute ? Settings::Passive : user->tsState;
+	QColor activity;
+	switch (state) {
+		case Settings::Talking:
+			activity = SkinColors::speaking;
+			break;
+		case Settings::Whispering:
+			activity = SkinColors::whisper;
+			break;
+		case Settings::Shouting:
+			activity = SkinColors::shout;
+			break;
+		case Settings::MutedTalking:
+			activity = SkinColors::muted;
+			break;
+		case Settings::Passive:
+			break;
+	}
+	if (!item || !Global::get().uiSession || user->qbaTextureHash.isEmpty()) {
+		return Avatar::displayIcon({}, activity);
+	}
+	if (!item->avatar) {
+		QByteArray data = user->qbaTexture;
+		if (data.isEmpty()) {
+			data = Global::get().db->blob(user->qbaTextureHash);
+		}
+		item->avatar = std::make_unique< Avatar >(data);
+		if (data.isEmpty()) {
+			MumbleProto::RequestBlob request;
+			request.add_session_texture(user->uiSession);
+			Global::get().sh->sendMessage(request);
+		}
+		connect(item->avatar.get(), &QTimer::timeout, this, [this, user]() { emit avatarChanged(user); });
+	}
+	const bool speaking = activity.isValid() && state != Settings::MutedTalking;
+	return Avatar::displayIcon(item->avatar->frame(speaking), activity);
+}
+
+QString UserModel::serverTitle() {
+	const Channel *root = Channel::get(Mumble::ROOT_CHANNEL_ID);
+	if (root && !root->qsName.isEmpty() && root->qsName != tr("Root") && root->qsName != QLatin1String("Root")
+		&& root->qsName != MainWindow::tr("Root")) {
+		return root->qsName;
+	}
+	const QString host = Global::get().sh ? Global::get().sh->getServerURL().host() : QString();
+	return host.isEmpty() ? tr("Server") : host;
+}
+
 QVariant UserModel::data(const QModelIndex &idx, int role) const {
 	if (!idx.isValid())
 		return QVariant();
@@ -422,6 +484,15 @@ QVariant UserModel::data(const QModelIndex &idx, int role) const {
 
 	if (!c && !p) {
 		return QVariant();
+	}
+
+	if (role == ServerRole) {
+		return c && c->iId == Mumble::ROOT_CHANNEL_ID && Global::get().s.bSidebarLayout && !Global::get().s.bMinimalView
+			? QVariant(serverTitle()) : QVariant();
+	}
+
+	if (role == AvatarRole) {
+		return p && !item->isListener ? QVariant::fromValue(avatarFor(p)) : QVariant();
 	}
 
 	QVariant v = otherRoles(idx, role);
@@ -623,6 +694,7 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 	bool isUser     = p;
 
 	switch (role) {
+		case CommentRole:
 		case Qt::ToolTipRole:
 			const_cast< UserModel * >(this)->uiSessionComment    = 0;
 			const_cast< UserModel * >(this)->iChannelDescription = -1;
@@ -630,63 +702,33 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 			switch (section) {
 				case 0: {
 					if (isUser) {
-						QString qsImage;
-						if (!p->qbaTextureHash.isEmpty()) {
-							if (p->qbaTexture.isEmpty()) {
-								p->qbaTexture = Global::get().db->blob(p->qbaTextureHash);
-								if (p->qbaTexture.isEmpty()) {
-									MumbleProto::RequestBlob mprb;
-									mprb.add_session_texture(p->uiSession);
-									Global::get().sh->sendMessage(mprb);
-								} else {
-#ifdef USE_OVERLAY
-									Global::get().o->verifyTexture(p);
-#endif
-								}
-							}
-							if (!p->qbaTexture.isEmpty()) {
-								QBuffer qb(&p->qbaTexture);
-								qb.open(QIODevice::ReadOnly);
-								QImageReader qir(&qb, p->qbaTextureFormat);
-								QSize sz = qir.size();
-								if (sz.width() > 0) {
-									qsImage = QString::fromLatin1("<img src=\"data:;base64,");
-									qsImage.append(QString::fromLatin1(p->qbaTexture.toBase64().toPercentEncoding()));
-									if (sz.width() > 128) {
-										int targ = sz.width() / ((sz.width() + 127) / 128);
-										qsImage.append(QString::fromLatin1("\" width=\"%1\" />").arg(targ));
-									} else {
-										qsImage.append(QString::fromLatin1("\" />"));
-									}
-								}
-							}
-						}
-
-						if (p->qbaCommentHash.isEmpty()) {
-							if (!qsImage.isEmpty())
-								return qsImage;
-							else
-								return p->qsName;
-						} else {
+						const QIcon avatar = avatarFor(p);
+						QString description;
+						if (!p->qbaCommentHash.isEmpty()) {
 							if (p->qsComment.isEmpty()) {
 								p->qsComment = QString::fromUtf8(Global::get().db->blob(p->qbaCommentHash));
 								if (p->qsComment.isEmpty()) {
 									const_cast< UserModel * >(this)->uiSessionComment = p->uiSession;
-
-									MumbleProto::RequestBlob mprb;
-									mprb.add_session_comment(p->uiSession);
-									Global::get().sh->sendMessage(mprb);
+									MumbleProto::RequestBlob request;
+									request.add_session_comment(p->uiSession);
+									Global::get().sh->sendMessage(request);
 									return QVariant();
 								}
 							}
 							const_cast< UserModel * >(this)->seenComment(idx);
-							QString base = Log::validHtml(p->qsComment);
-							if (!qsImage.isEmpty())
-								return QString::fromLatin1(
-										   "<table><tr><td valign=\"top\">%1</td><td>%2</td></tr></table>")
-									.arg(qsImage, base);
-							return base;
+							if (role == CommentRole) {
+								return Global::get().bAllowHTML ? Log::validHtml(p->qsComment) : p->qsComment.toHtmlEscaped();
+							}
+							if (Global::get().bAllowHTML) {
+								LogDocument document;
+								QTextCursor cursor(&document);
+								Log::validHtml(p->qsComment, &cursor);
+								description = document.toPlainText();
+							} else {
+								description = p->qsComment;
+							}
 						}
+						return ProfileDialog::hoverCard(avatar, p->qsName, description);
 					} else {
 						if (c->qbaDescHash.isEmpty()) {
 							return c->qsName;
@@ -1202,7 +1244,7 @@ void UserModel::setComment(ClientUser *cu, const QString &comment) {
 				if (bClicked) {
 					QRect r = Global::get().mw->qtvUsers->visualRect(index(cu));
 					QWhatsThis::showText(Global::get().mw->qtvUsers->viewport()->mapToGlobal(r.bottomRight()),
-										 data(index(cu, 0), Qt::ToolTipRole).toString(), Global::get().mw->qtvUsers);
+										 data(index(cu, 0), CommentRole).toString(), Global::get().mw->qtvUsers);
 				} else {
 					QToolTip::showText(QCursor::pos(), data(index(cu, 0), Qt::ToolTipRole).toString(),
 									   Global::get().mw->qtvUsers);
@@ -1228,6 +1270,7 @@ void UserModel::setComment(ClientUser *cu, const QString &comment) {
 			emit dataChanged(idx, idx);
 		}
 	}
+	emit commentReceived(cu);
 }
 
 void UserModel::setCommentHash(ClientUser *cu, const QByteArray &hash) {
@@ -1737,16 +1780,14 @@ void UserModel::on_channelListenerLocalVolumeAdjustmentChanged(unsigned int chan
 	Q_UNUSED(newValue);
 
 	const QModelIndex idx = channelListenerIndex(ClientUser::get(Global::get().uiSession), Channel::get(channelID));
-	emit dataChanged(idx, idx);
+	if (idx.isValid()) emit dataChanged(idx, idx);
 }
 
 void UserModel::forceVisualUpdate(Channel *c) {
-	QModelIndex idx;
-	if (c) {
-		idx = index(c);
+	const QModelIndex idx = c ? index(c) : index(0, 0);
+	if (idx.isValid()) {
+		emit dataChanged(idx, idx);
 	}
-
-	emit dataChanged(idx, idx);
 
 	updateOverlay();
 }

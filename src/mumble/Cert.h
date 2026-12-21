@@ -35,6 +35,8 @@ public:
 
 #include "ui_Cert.h"
 
+struct LocalProfile;
+
 class CertWizard : public QWizard, public Ui::Certificates {
 private:
 	Q_OBJECT
@@ -53,6 +55,8 @@ public:
 	static bool validateCert(const Settings::KeyPair &);
 	static Settings::KeyPair generateNewCert(QString name = QString(), const QString &email = QString());
 	static QByteArray exportCert(const Settings::KeyPair &cert);
+	static QByteArray exportCert(const Settings::KeyPair &cert, const QString &password);
+	static void exportProfile(QWidget *parent, const LocalProfile &profile);
 	static Settings::KeyPair importCert(QByteArray, const QString & = QString());
 public slots:
 	void on_qleEmail_textChanged(const QString &);

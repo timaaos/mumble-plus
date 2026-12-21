@@ -64,7 +64,7 @@ QObject::section {
 
 QMainWindow,
 QDockWidget {
-  background-color: #F2F2F2;
+  background-color: #DEDFE2;
 }
 
 QDialog,
