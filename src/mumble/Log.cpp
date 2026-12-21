@@ -5,6 +5,8 @@
 
 #include "Log.h"
 #include "ChatImages.h"
+#include <QPainterPath>
+#include <QPainter>
 
 #include "Accessibility.h"
 #include "AudioOutput.h"
@@ -981,7 +983,39 @@ LogMessage::LogMessage(Log::MsgType mt, const QString &console, const QString &t
 	: mt(mt), console(console), terse(terse), ownMessage(ownMessage), overrideTTS(overrideTTS), ignoreTTS(ignoreTTS) {
 }
 
+QSizeF ChatImageRenderer::intrinsicSize(QTextDocument *doc, int, const QTextFormat &format) {
+	const auto f = format.toImageFormat();
+	const auto size = ChatImages::image(*doc, f.name()).size();
+	if (size.isEmpty())
+		return QSizeF(1, 1);
+	const auto ratio = static_cast<qreal>(size.width()) / size.height();
+	QSizeF result(f.width() > 0 ? f.width() : f.height() > 0 ? f.height()*ratio : size.width(),
+				  f.height() > 0 ? f.height() : f.width() > 0 ? f.width()/ratio : size.height());
+	if (doc->textWidth() > 0 && result.width() > doc->textWidth() - 32)
+		result.scale(qMax(1.0, doc->textWidth() - 32), result.height(), Qt::KeepAspectRatio);
+	if (result.width() >= 48 && result.height() >= 48)
+		result += QSizeF(8, 12);
+	return result;
+}
+
+void ChatImageRenderer::drawObject(QPainter *painter, const QRectF &rect, QTextDocument *doc, int, const QTextFormat &format) {
+	const auto picture = ChatImages::image(*doc, format.toImageFormat().name());
+	painter->save();
+	painter->setRenderHint(QPainter::SmoothPixmapTransform);
+	const bool thumbnail = rect.width() >= 56 && rect.height() >= 60;
+	const auto target = thumbnail ? rect.adjusted(4,6,-4,-6) : rect;
+	if (thumbnail) {
+		QPainterPath clip;
+		clip.addRoundedRect(target, 9, 9);
+		painter->setRenderHint(QPainter::Antialiasing);
+		painter->setClipPath(clip, Qt::IntersectClip);
+	}
+	painter->drawImage(target, picture);
+	painter->restore();
+}
+
 LogDocument::LogDocument(QObject *p) : QTextDocument(p) {
+	documentLayout()->registerHandler(QTextFormat::ImageObject, new ChatImageRenderer(this));
 }
 
 QVariant LogDocument::loadResource(int type, const QUrl &url) {

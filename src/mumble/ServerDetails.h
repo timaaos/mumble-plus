@@ -54,7 +54,6 @@ public:
 	QToolButton *more            = nullptr;
 	QWidget *actions             = nullptr;
 	QPushButton *connectButton   = nullptr;
-	QPushButton *directoryAction = nullptr;
 
 	void fitWidth(int width, QGridLayout *grid) {
 		const bool wide        = width >= ChannelSidebar::CompactWidth;

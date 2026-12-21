@@ -14,6 +14,7 @@
 #include <QtCore/QVector>
 #include <QtGui/QTextCursor>
 #include <QtGui/QTextDocument>
+#include <QAbstractTextDocumentLayout>
 
 #include "ConfigDialog.h"
 #include "ui_Log.h"
@@ -180,6 +181,15 @@ public:
 	LogMessage() = default;
 	LogMessage(Log::MsgType mt, const QString &console, const QString &terse, bool ownMessage,
 			   const QString &overrideTTS, bool ignoreTTS);
+};
+
+class ChatImageRenderer : public QObject, public QTextObjectInterface {
+	Q_OBJECT
+	Q_INTERFACES(QTextObjectInterface)
+public:
+	using QObject::QObject;
+	QSizeF intrinsicSize(QTextDocument *, int, const QTextFormat &) override;
+	void drawObject(QPainter *, const QRectF &, QTextDocument *, int, const QTextFormat &) override;
 };
 
 class LogDocument : public QTextDocument {

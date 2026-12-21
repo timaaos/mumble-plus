@@ -241,7 +241,6 @@ private:
 	ServerDetails *m_details = nullptr;
 	void updateDetails();
 	void chooseServer(bool admin);
-	void updateDirectoryAction();
 	void openDirectory();
 	QPushButton *connectButton() const;
 	void resizeEvent(QResizeEvent *event) override;

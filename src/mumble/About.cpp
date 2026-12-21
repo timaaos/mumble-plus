@@ -18,7 +18,7 @@
 #define QUOTE(arg) DOQUOTE(arg)
 
 AboutDialog::AboutDialog(QWidget *p) : QDialog(p) {
-	setWindowTitle(tr("About Mumble"));
+	setWindowTitle(tr("About MumblePlus"));
 
 	QTabWidget *qtwTab   = new QTabWidget(this);
 	QVBoxLayout *vblMain = new QVBoxLayout(this);
@@ -82,7 +82,8 @@ AboutDialog::AboutDialog(QWidget *p) : QDialog(p) {
 
 	QString aboutText = QString();
 	aboutText +=
-		QString("<h3>Mumble (%1 %2)</h3>").arg(Version::getRelease()).arg(QString::fromUtf8(MUMBLE_TARGET_ARCH));
+		QString("<h3>MumblePlus (%1 %2)</h3>").arg(Version::getRelease()).arg(QString::fromUtf8(MUMBLE_TARGET_ARCH));
+	aboutText += QString("<p>%1</p>").arg(tr("MumblePlus is an independent fork of Mumble with local profiles, bundled themes and a redesigned channel sidebar."));
 	aboutText += QString("<p>%1</p>").arg(copyrightText);
 	aboutText +=
 		QString("<p><b>") + tr("An Open Source, low-latency, high quality voice-chat utility") + QString("</b></p>");
@@ -93,7 +94,7 @@ AboutDialog::AboutDialog(QWidget *p) : QDialog(p) {
 	qhbl->addWidget(icon);
 	qhbl->addWidget(text);
 
-	qtwTab->addTab(about, tr("&About Mumble"));
+	qtwTab->addTab(about, tr("&About MumblePlus"));
 	qtwTab->addTab(qteLicense, tr("&License"));
 	qtwTab->addTab(authors, tr("A&uthors"));
 	qtwTab->addTab(qtb3rdPartyLicense, tr("&Third-Party Licenses"));

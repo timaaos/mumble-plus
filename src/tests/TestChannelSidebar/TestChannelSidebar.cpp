@@ -229,6 +229,12 @@ private slots:
 														"21f904000a0000002c00000000010001000002024c01003b");
 		const QByteArray encoded = Avatar::encode(source, QRect(0, 0, 1, 1), Avatar::MaxBytes);
 		QVERIFY(encoded.startsWith("GIF"));
+		QBuffer input;
+		input.setData(encoded);
+		QVERIFY(input.open(QIODevice::ReadOnly));
+		QImageReader animation(&input, "gif");
+		QVERIFY(!animation.read().isNull());
+		QCOMPARE(animation.nextImageDelay(), 100);
 		Avatar player(encoded);
 		auto sample = [&](bool speaking) { return player.frame(speaking).pixmap(32, 32).toImage().pixelColor(15, 15); };
 		QCOMPARE(sample(false), QColor(Qt::red));
@@ -241,9 +247,9 @@ private slots:
 		QCOMPARE(sample(true), QColor(Qt::red));
 		QTRY_VERIFY(!player.isActive());
 		QCOMPARE(sample(true), QColor(Qt::blue));
-		QCOMPARE(sample(false), QColor(Qt::red));
+		QCOMPARE(sample(false), QColor(Qt::blue));
 		QVERIFY(!player.isActive());
-		QCOMPARE(sample(true), QColor(Qt::red));
+		QCOMPARE(sample(true), QColor(Qt::blue));
 		QVERIFY(Avatar::encode(source, QRect(0, 0, 2, 2), Avatar::MaxBytes).isEmpty());
 		QVERIFY(Avatar::encode("invalid", QRect(0, 0, 1, 1), Avatar::MaxBytes).isEmpty());
 	}

@@ -564,12 +564,19 @@ Settings::Settings() {
 	qmMessageSounds[Log::PrivateTextMessage]     = qmMessageSounds[Log::TextMessage];
 	qmMessageSounds[Log::ChannelJoin]            = QLatin1String(":/UserJoinedChannel.ogg");
 	qmMessageSounds[Log::ChannelLeave]           = QLatin1String(":/UserLeftChannel.ogg");
+	qmMessageSounds[Log::SelfChannelJoin]        = qmMessageSounds[Log::ChannelJoin];
+	qmMessageSounds[Log::SelfChannelJoinOther]   = qmMessageSounds[Log::ChannelJoin];
 	qmMessageSounds[Log::ChannelJoinConnect]     = qmMessageSounds[Log::ChannelJoin];
 	qmMessageSounds[Log::ChannelLeaveDisconnect] = qmMessageSounds[Log::ChannelLeave];
 	qmMessageSounds[Log::YouMutedOther]          = QLatin1String(":/UserMutedYouOrByYou.ogg");
 	qmMessageSounds[Log::YouMuted]               = QLatin1String(":/UserMutedYouOrByYou.ogg");
 	qmMessageSounds[Log::YouKicked]              = QLatin1String(":/UserKickedYouOrByYou.ogg");
 	qmMessageSounds[Log::Recording]              = QLatin1String(":/RecordingStateChanged.ogg");
+
+	for (const auto type : { Log::SelfChannelJoin, Log::SelfChannelJoinOther, Log::ChannelJoin, Log::ChannelLeave,
+							 Log::ChannelJoinConnect, Log::ChannelLeaveDisconnect }) {
+		qmMessages[type] = LogConsole | LogBalloon | LogSoundfile | LogMessageLimit;
+	}
 
 	qmMessages[Log::DebugInfo]       = Settings::LogConsole;
 	qmMessages[Log::Warning]         = Settings::LogConsole | Settings::LogBalloon;

@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScrollBar>
 
 ChannelSidebar::ChannelSidebar(QTreeView &users, QAction &mute, QAction &deafen, QAction &settings, QWidget *parent)
 	: ChannelSidebar(&users, mute, deafen, settings, parent) {
@@ -62,8 +63,8 @@ ChannelSidebar::ChannelSidebar(QTreeView *users, QAction &mute, QAction &deafen,
 		button->setFixedSize(30, 34);
 		button->setAutoRaise(true);
 	}
-	m_controls.setContentsMargins(8 + m_avatar.width() + 4, 6, 8, 6);
-	m_controls.setSpacing(4);
+	m_controls.setContentsMargins(8 + m_avatar.width() + 4, 6, 4, 6);
+	m_controls.setSpacing(2);
 	m_controls.addLayout(&m_labels, 1);
 	m_controls.addWidget(&m_mute);
 	m_controls.addWidget(&m_deafen);
@@ -93,11 +94,46 @@ void ChannelSidebar::updateViewportMask() {
 	// Qt paints row backgrounds in a child viewport, outside the stylesheet's
 	// rounded frame. Clip the entire viewport, including the branch column.
 	QPainterPath path;
-	path.addRoundedRect(QRectF(m_viewport->rect()), 9, 9);
+	QRectF bounds(m_viewport->rect());
+	if (auto *tree = qobject_cast< QTreeView * >(m_viewport->parentWidget())) {
+		if (tree->verticalScrollBar()->isVisible())
+			bounds.adjust(layoutDirection() == Qt::RightToLeft ? -9 : 0, 0,
+						  layoutDirection() == Qt::RightToLeft ? 0 : 9, 0);
+	}
+	path.addRoundedRect(bounds, 9, 9);
 	m_viewport->setMask(QRegion(path.toFillPolygon().toPolygon()));
 }
 
 bool ChannelSidebar::eventFilter(QObject *object, QEvent *event) {
+	if ((object == &m_name || object == &m_status) && event->type() == QEvent::Paint) {
+		auto *label = static_cast< QLabel * >(object);
+		const auto text = label->text();
+		const int width = label->contentsRect().width();
+		if (width <= 0 || label->fontMetrics().horizontalAdvance(text) <= width)
+			return false;
+
+		// Fit short overflows without changing the row height. Fade only the
+		// trailing edge of longer names and keep the full text accessible.
+		QPainter painter(label);
+		QFont font = label->font();
+		const int pixels = label->fontInfo().pixelSize();
+		font.setPixelSize(qMax(1, qRound(pixels * 0.88)));
+		painter.setFont(font);
+		const QColor color = label->palette().color(label->foregroundRole());
+		if (painter.fontMetrics().horizontalAdvance(text) > width) {
+			const bool rtl = label->layoutDirection() == Qt::RightToLeft;
+			QLinearGradient fade(rtl ? width : 0, 0, rtl ? 0 : width, 0);
+			fade.setColorAt(qMax(0.0, 1.0 - 16.0 / width), color);
+			QColor end = color;
+			end.setAlpha(0);
+			fade.setColorAt(1, end);
+			painter.setPen(QPen(QBrush(fade), 1));
+		} else {
+			painter.setPen(color);
+		}
+		painter.drawText(label->contentsRect(), Qt::AlignLeading | Qt::AlignVCenter | Qt::TextSingleLine, text);
+		return true;
+	}
 	if (object == m_viewport && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
 		updateViewportMask();
 	}
@@ -123,11 +159,11 @@ bool ChannelSidebar::eventFilter(QObject *object, QEvent *event) {
 		}
 		QPainterPath shape;
 		shape.moveTo(0, h);
-		shape.lineTo(0, 14);
-		shape.quadTo(0, 0, 14, 0);
+		shape.lineTo(0, 0);
+		shape.quadTo(0, CornerRadius, CornerRadius, CornerRadius);
 		const int shoulder = m_avatar.width();
-		shape.lineTo(shoulder, 0);
-		shape.cubicTo(shoulder + 19, 0, shoulder + 9, h - 2, shoulder + 31, h - 2);
+		shape.lineTo(shoulder, CornerRadius);
+		shape.cubicTo(shoulder + 19, CornerRadius, shoulder + 9, h - 2, shoulder + 31, h - 2);
 		// The server details pane ends at this strip. Extend its background
 		// under the same shoulder that overlays the channel tree.
 		if (!m_viewport)

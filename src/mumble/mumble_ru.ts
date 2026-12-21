@@ -713,6 +713,18 @@ This value allows you to set the maximum number of users allowed in the channel.
         <source>An Open Source, low-latency, high quality voice-chat utility</source>
         <translation>Открытый инструмент для качественного голосового общения</translation>
     </message>
+    <message>
+        <source>About MumblePlus</source>
+        <translation>О MumblePlus</translation>
+    </message>
+    <message>
+        <source>MumblePlus is an independent fork of Mumble with local profiles, bundled themes and a redesigned channel sidebar.</source>
+        <translation>MumblePlus — независимая версия Mumble с локальными профилями, встроенными темами и новой боковой панелью каналов.</translation>
+    </message>
+    <message>
+        <source>&amp;About MumblePlus</source>
+        <translation>&amp;О MumblePlus</translation>
+    </message>
 </context>
 <context>
     <name>AccessibleQGroupBox</name>
@@ -2601,6 +2613,38 @@ Speak loudly, as when you are annoyed or excited. Decrease the volume in the sou
         <source>&lt;b&gt;Certificate Expiry:&lt;/b&gt; Your certificate is about to expire. You need to renew it, or you will no longer be able to connect to servers you are registered on.</source>
         <translation>&lt;b&gt;Сертификат просрочен:&lt;/b&gt; Срок действия вашего сертификата скоро истечет. Вам необходимо обновить его, иначе вы не сможете подключиться к серверам, на которых зарегистрированы.</translation>
     </message>
+    <message>
+        <source>Certificate</source>
+        <translation>Сертификат</translation>
+    </message>
+    <message>
+        <source>Could not save the profile certificate.</source>
+        <translation>Не удалось сохранить сертификат профиля.</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Экспорт профиля</translation>
+    </message>
+    <message>
+        <source>This backup includes your name, avatar, bio and private key. Keep it private. Leave both fields empty only if you want an unprotected file.</source>
+        <translation>Копия содержит имя, аватар, описание и закрытый ключ. Храните её в тайне. Если оставить оба поля пустыми, файл будет доступен без пароля.</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>Confirm password</source>
+        <translation>Повторите пароль</translation>
+    </message>
+    <message>
+        <source>Mumble profile (*.p12 *.pfx)</source>
+        <translation>Профиль Mumble (*.p12 *.pfx)</translation>
+    </message>
+    <message>
+        <source>Could not save the profile. Check the file location and try again.</source>
+        <translation>Не удалось сохранить профиль. Проверьте путь к файлу и повторите попытку.</translation>
+    </message>
 </context>
 <context>
     <name>Certificates</name>
@@ -3439,6 +3483,46 @@ Are you sure you wish to replace your certificate?
         <source>Server</source>
         <translation>Сервер</translation>
     </message>
+    <message>
+        <source>Server actions</source>
+        <translation>Действия с сервером</translation>
+    </message>
+    <message>
+        <source>Sign in as SuperUser…</source>
+        <translation>Войти как SuperUser…</translation>
+    </message>
+    <message>
+        <source>Forget server password</source>
+        <translation>Забыть пароль сервера</translation>
+    </message>
+    <message>
+        <source>Sign in as SuperUser</source>
+        <translation>Вход как SuperUser</translation>
+    </message>
+    <message>
+        <source>Password for %1</source>
+        <translation>Пароль для %1</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Профили</translation>
+    </message>
+    <message>
+        <source>Could not read your profiles. Restore the profile file before connecting.</source>
+        <translation>Не удалось прочитать профили. Восстановите файл профилей перед подключением.</translation>
+    </message>
+    <message>
+        <source>Your profile</source>
+        <translation>Ваш профиль</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Имя пользователя</translation>
+    </message>
+    <message>
+        <source>Could not save your profile.</source>
+        <translation>Не удалось сохранить профиль.</translation>
+    </message>
 </context>
 <context>
     <name>ConnectDialogEdit</name>
@@ -3759,6 +3843,10 @@ Label of the server. This is what the server will be named like in your server l
     <message>
         <source>Passwords can only be saved for servers in your favorites</source>
         <translation>Пароли можно сохранять только для серверов, добавленных в избранное</translation>
+    </message>
+    <message>
+        <source>Stored in the local Mumble database for all profiles on this device.</source>
+        <translation>Хранится в локальной базе данных Mumble и доступен всем профилям на этом устройстве.</translation>
     </message>
 </context>
 <context>
@@ -5282,6 +5370,38 @@ The setting only applies for new messages, the already shown ones will retain th
     <message>
         <source>CTRL + Scroll to change selected user&apos;s volume</source>
         <translation>CTRL + Прокрутка для изменения громкости выбранного пользователя</translation>
+    </message>
+    <message>
+        <source>Themes</source>
+        <translation>Темы</translation>
+    </message>
+    <message>
+        <source>Switch themes with the system</source>
+        <translation>Следовать системной теме</translation>
+    </message>
+    <message>
+        <source>Use channel sidebar layout</source>
+        <translation>Панель каналов слева</translation>
+    </message>
+    <message>
+        <source>Show channels and your voice controls on the left, with chat and video on the right. Disable to restore your previous layout.</source>
+        <translation>Показывать каналы и управление звуком слева, а чат и видео справа.</translation>
+    </message>
+    <message>
+        <source>Use themed window title bar</source>
+        <translation>Оформлять заголовок окна в стиле темы</translation>
+    </message>
+    <message>
+        <source>Use consistent window controls that match the theme. Disable to use your desktop's native title bar.</source>
+        <translation>Оформлять кнопки окна в стиле темы. Отключите, чтобы использовать системный заголовок.</translation>
+    </message>
+    <message>
+        <source>Light themes</source>
+        <translation>Светлые темы</translation>
+    </message>
+    <message>
+        <source>Dark themes</source>
+        <translation>Тёмные темы</translation>
     </message>
 </context>
 <context>
@@ -7301,6 +7421,162 @@ the channel&apos;s context menu.</source>
     <message>
         <source>Added %1 to favorites.</source>
         <translation>Добавлен %1 в избранное.</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Чат</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Видео</translation>
+    </message>
+    <message>
+        <source>Choose a source from the Video menu to start a local preview.</source>
+        <translation>Выберите источник в меню «Видео» для предварительного просмотра.</translation>
+    </message>
+    <message>
+        <source>&amp;Video</source>
+        <translation>&amp;Видео</translation>
+    </message>
+    <message>
+        <source>Preview screen…</source>
+        <translation>Просмотр экрана…</translation>
+    </message>
+    <message>
+        <source>Preview window…</source>
+        <translation>Просмотр окна…</translation>
+    </message>
+    <message>
+        <source>Preview camera…</source>
+        <translation>Просмотр камеры…</translation>
+    </message>
+    <message>
+        <source>Stop preview</source>
+        <translation>Остановить просмотр</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Профили</translation>
+    </message>
+    <message>
+        <source>Could not read your profiles.</source>
+        <translation>Не удалось прочитать профили.</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Вы</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Нет подключения</translation>
+    </message>
+    <message>
+        <source>Set up profile</source>
+        <translation>Настроить профиль</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Не в сети</translation>
+    </message>
+    <message>
+        <source>Your profile file could not be read. Restore it before making changes.</source>
+        <translation>Не удалось прочитать файл профилей. Восстановите его перед внесением изменений.</translation>
+    </message>
+    <message>
+        <source>Edit profile…</source>
+        <translation>Изменить профиль…</translation>
+    </message>
+    <message>
+        <source>Export profile…</source>
+        <translation>Экспорт профиля…</translation>
+    </message>
+    <message>
+        <source>Create profile…</source>
+        <translation>Создать профиль…</translation>
+    </message>
+    <message>
+        <source>Import profile…</source>
+        <translation>Импорт профиля…</translation>
+    </message>
+    <message>
+        <source>Switch profile</source>
+        <translation>Смена профиля</translation>
+    </message>
+    <message>
+        <source>Leave this call and reconnect as %1?</source>
+        <translation>Выйти из звонка и подключиться как %1?</translation>
+    </message>
+    <message>
+        <source>Could not save profiles. Check file permissions and whether another client changed the file.</source>
+        <translation>Не удалось сохранить профили. Проверьте права доступа и убедитесь, что файл не изменён в другом окне.</translation>
+    </message>
+    <message>
+        <source>Your bio exceeds this server's message limit.</source>
+        <translation>Описание превышает ограничение сервера на длину сообщения.</translation>
+    </message>
+    <message>
+        <source>Your avatar exceeds this server's image limit.</source>
+        <translation>Размер аватара превышает ограничение сервера.</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Импорт профиля</translation>
+    </message>
+    <message>
+        <source>Mumble profile or certificate (*.p12 *.pfx)</source>
+        <translation>Профиль или сертификат Mumble (*.p12 *.pfx)</translation>
+    </message>
+    <message>
+        <source>Choose a readable PKCS#12 file up to 2 MiB.</source>
+        <translation>Выберите доступный для чтения файл PKCS#12 размером до 2 МиБ.</translation>
+    </message>
+    <message>
+        <source>Enter the backup password</source>
+        <translation>Введите пароль резервной копии</translation>
+    </message>
+    <message>
+        <source>Incorrect password or unsupported certificate.</source>
+        <translation>Неверный пароль или неподдерживаемый сертификат.</translation>
+    </message>
+    <message>
+        <source>Invalid or unsupported profile backup.</source>
+        <translation>Резервная копия повреждена или её формат не поддерживается.</translation>
+    </message>
+    <message>
+        <source>Your profile</source>
+        <translation>Ваш профиль</translation>
+    </message>
+    <message>
+        <source>Create profile</source>
+        <translation>Создание профиля</translation>
+    </message>
+    <message>
+        <source>Choose avatar</source>
+        <translation>Выберите аватар</translation>
+    </message>
+    <message>
+        <source>Avatars (*.png *.gif)</source>
+        <translation>Аватары (*.png *.gif)</translation>
+    </message>
+    <message>
+        <source>Delete profile</source>
+        <translation>Удаление профиля</translation>
+    </message>
+    <message>
+        <source>Delete %1 from this device? You will disconnect. Export your profile first to keep access to registered accounts. Server copies are unchanged.</source>
+        <translation>Удалить профиль %1 с этого устройства? Соединение прервётся. Чтобы сохранить доступ к учётным записям, сначала экспортируйте профиль. Копии на серверах останутся без изменений.</translation>
+    </message>
+    <message>
+        <source>Could not create a profile certificate.</source>
+        <translation>Не удалось создать сертификат профиля.</translation>
+    </message>
+    <message>
+        <source>Original profile</source>
+        <translation>Исходный профиль</translation>
     </message>
 </context>
 <context>
@@ -9856,6 +10132,14 @@ An access token is a text string, which can be used as a password for very simpl
         <source>This channel listener belongs to %1</source>
         <translation>Этот прослушиватель канала принадлежит %1</translation>
     </message>
+    <message>
+        <source>Root</source>
+        <translation>Корневой канал</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Сервер</translation>
+    </message>
 </context>
 <context>
     <name>VersionCheck</name>
@@ -10174,6 +10458,236 @@ Please contact your server administrator for further information.</source>
     <message>
         <source>Push to talk</source>
         <translation>Активация по кнопке</translation>
+    </message>
+</context>
+<context>
+    <name>Avatar</name>
+    <message>
+        <source>Avatar</source>
+        <translation>Аватар</translation>
+    </message>
+    <message>
+        <source>Choose a readable PNG or GIF up to 8 MiB.</source>
+        <translation>Выберите доступный для чтения PNG или GIF размером до 8 МиБ.</translation>
+    </message>
+    <message>
+        <source>Use a PNG or GIF up to 4096 × 4096 with at most %1 frames.</source>
+        <translation>Выберите PNG или GIF до 4096 × 4096 пикселей. Максимальное число кадров — %1.</translation>
+    </message>
+    <message>
+        <source>Unable to read this picture.</source>
+        <translation>Не удалось прочитать изображение.</translation>
+    </message>
+    <message>
+        <source>Crop avatar</source>
+        <translation>Обрезка аватара</translation>
+    </message>
+    <message>
+        <source>Drag to position your picture. Use the slider to zoom.</source>
+        <translation>Перетащите изображение и настройте масштаб ползунком.</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Масштаб</translation>
+    </message>
+    <message>
+        <source>256 × 256  ·  %1 bytes maximum</source>
+        <translation>256 × 256  ·  до %1 байт</translation>
+    </message>
+    <message>
+        <source>Use picture</source>
+        <translation>Применить</translation>
+    </message>
+    <message>
+        <source>Cannot fit this picture within the limits. Try a simpler image or a shorter GIF.</source>
+        <translation>Изображение слишком большое. Выберите более простую картинку или короткий GIF.</translation>
+    </message>
+</context>
+<context>
+    <name>ChannelSidebar</name>
+    <message>
+        <source>Switch or edit profile</source>
+        <translation>Сменить или изменить профиль</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Вы</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Нет подключения</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileDialog</name>
+    <message>
+        <source>Edit profile</source>
+        <translation>Изменение профиля</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Сменить…</translation>
+    </message>
+    <message>
+        <source>Change avatar</source>
+        <translation>Сменить аватар</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Убрать</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Имя пользователя</translation>
+    </message>
+    <message>
+        <source>Name changes apply on your next connection.</source>
+        <translation>Новое имя появится при следующем подключении.</translation>
+    </message>
+    <message>
+        <source>Loading your description…</source>
+        <translation>Загрузка описания…</translation>
+    </message>
+    <message>
+        <source>Connect to edit your profile.</source>
+        <translation>Подключитесь для изменения профиля.</translation>
+    </message>
+    <message>
+        <source>About me</source>
+        <translation>О себе</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Удалить…</translation>
+    </message>
+    <message>
+        <source>Update profile</source>
+        <translation>Обновить профиль</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Импорт</translation>
+    </message>
+    <message>
+        <source>This will update the existing profile for %1.</source>
+        <translation>Будет обновлён профиль %1.</translation>
+    </message>
+    <message>
+        <source>Tell people a little about yourself…</source>
+        <translation>Расскажите немного о себе…</translation>
+    </message>
+    <message>
+        <source>Servers you join can save your avatar and bio.</source>
+        <translation>Серверы могут сохранять ваш аватар и описание.</translation>
+    </message>
+    <message>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Menu</source>
+        <translation>Меню</translation>
+    </message>
+    <message>
+        <source>Minimize window</source>
+        <translation>Свернуть окно</translation>
+    </message>
+    <message>
+        <source>Close window</source>
+        <translation>Закрыть окно</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>Свернуть</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Restore window</source>
+        <translation>Восстановить окно</translation>
+    </message>
+    <message>
+        <source>Maximize window</source>
+        <translation>Развернуть окно</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Восстановить</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Развернуть</translation>
+    </message>
+</context>
+<context>
+    <name>UserDelegate</name>
+    <message>
+        <source>Server information</source>
+        <translation>Информация о сервере</translation>
+    </message>
+</context>
+<context>
+    <name>VideoPreview</name>
+    <message>
+        <source>Source:</source>
+        <translation>Источник</translation>
+    </message>
+    <message>
+        <source>Stop preview</source>
+        <translation>Остановить просмотр</translation>
+    </message>
+    <message>
+        <source>Local preview — not shared: %1</source>
+        <translation>Локальный просмотр без трансляции — %1</translation>
+    </message>
+    <message>
+        <source>Preview unavailable: %1</source>
+        <translation>Просмотр недоступен — %1</translation>
+    </message>
+    <message>
+        <source>Screen or window selected in the system dialog</source>
+        <translation>Экран или окно из системного диалога</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>No screens are available.</source>
+        <translation>Нет доступных экранов.</translation>
+    </message>
+    <message>
+        <source>Preview screen</source>
+        <translation>Просмотр экрана</translation>
+    </message>
+    <message>
+        <source>The selected screen was disconnected.</source>
+        <translation>Выбранный экран отключён.</translation>
+    </message>
+    <message>
+        <source>No capturable windows are available.</source>
+        <translation>Нет доступных для захвата окон.</translation>
+    </message>
+    <message>
+        <source>Preview window</source>
+        <translation>Просмотр окна</translation>
+    </message>
+    <message>
+        <source>No cameras are available.</source>
+        <translation>Нет доступных камер.</translation>
+    </message>
+    <message>
+        <source>Preview camera</source>
+        <translation>Просмотр камеры</translation>
+    </message>
+    <message>
+        <source>Camera permission was denied.</source>
+        <translation>Нет доступа к камере.</translation>
     </message>
 </context>
 </TS>

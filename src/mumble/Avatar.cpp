@@ -112,13 +112,18 @@ void Avatar::rewind() {
 }
 
 QIcon Avatar::frame(bool speaking) {
-	if (m_frameCount <= 1 || !speaking) {
-		stop();
-		if (!m_current.isNull()) {
-			m_reader.setDevice(nullptr);
-			m_current = QIcon();
-		}
+	if (m_frameCount <= 1)
 		return m_first;
+	if (!speaking) {
+		if (isActive()) {
+			m_remaining = qMax(1, remainingTime());
+			stop();
+		}
+		return m_current.isNull() ? m_first : m_current;
+	}
+	if (m_remaining > 0) {
+		start(m_remaining);
+		m_remaining = 0;
 	}
 	if (isActive()) {
 		return m_current;
@@ -153,6 +158,10 @@ public:
 		setFixedSize(Avatar::Side, Avatar::Side);
 		setCursor(Qt::OpenHandCursor);
 		setZoom(100);
+	}
+	void setFrame(const QImage &frame) {
+		m_image = frame;
+		update();
 	}
 	QRect crop;
 	void setZoom(int zoom) {
@@ -219,8 +228,8 @@ bool writeFrame(GifFileType *file, const QImage &image, int delay, const QImage 
 				}
 				// Composited frames can exceed 255 colors. Fall back to a 6x6x6 palette.
 				const auto level = [](int value) { return ((value + 25) / 51) * 51; };
-				const QRgb rgb = reduce ? qRgb(level(qRed(pixel)), level(qGreen(pixel)), level(qBlue(pixel))) : pixel;
-				auto index = palette.value(rgb);
+				const QRgb rgb   = reduce ? qRgb(level(qRed(pixel)), level(qGreen(pixel)), level(qBlue(pixel))) : pixel;
+				auto index       = palette.value(rgb);
 				if (!index) {
 					if (palette.size() == 255) {
 						return false;
@@ -242,7 +251,8 @@ bool writeFrame(GifFileType *file, const QImage &image, int delay, const QImage 
 	while (entries <= palette.size()) {
 		entries *= 2;
 	}
-	std::unique_ptr< ColorMapObject, decltype(&GifFreeMapObject) > map(GifMakeMapObject(entries, colors), GifFreeMapObject);
+	std::unique_ptr< ColorMapObject, decltype(&GifFreeMapObject) > map(GifMakeMapObject(entries, colors),
+																	   GifFreeMapObject);
 	const int ticks             = qBound(Avatar::MinDelay, delay, 10000) / 10;
 	const GifByteType control[] = { static_cast< GifByteType >(keep ? 5 : 9), static_cast< GifByteType >(ticks & 255),
 									static_cast< GifByteType >(ticks >> 8), 0 };
@@ -324,7 +334,7 @@ QByteArray Avatar::encode(QByteArray source, const QRect &crop, int limit) {
 				previous = keep ? pending : QImage();
 			}
 			pending = image;
-			delay = reader.nextImageDelay();
+			delay   = qBound(MinDelay, reader.nextImageDelay(), 10000);
 		} else {
 			QBuffer buffer(&output);
 			buffer.open(QIODevice::WriteOnly);
@@ -347,8 +357,9 @@ QByteArray Avatar::encode(QByteArray source, const QRect &crop, int limit) {
 	if (unchanged) {
 		return source;
 	}
-	if (gif && (!writeFrame(gif.get(), pending, delay, previous, false)
-				|| EGifCloseFile(gif.release(), nullptr) == GIF_ERROR)) {
+	if (gif
+		&& (!writeFrame(gif.get(), pending, delay, previous, false)
+			|| EGifCloseFile(gif.release(), nullptr) == GIF_ERROR)) {
 		return {};
 	}
 	return output.size() <= limit ? output : QByteArray();
@@ -383,6 +394,29 @@ QByteArray Avatar::edit(QWidget *parent, const QString &path, unsigned int serve
 	QVBoxLayout layout(&dialog);
 	QLabel instructions(tr("Drag to position your picture. Use the slider to zoom."));
 	CropPreview preview(first);
+	QTimer playback;
+	playback.setSingleShot(true);
+	const int frames = reader.imageCount();
+	if (format(source) == "gif" && frames > 1 && first.width() * first.height() <= 32 * 1024 * 1024 / frames) {
+		auto schedule = [&reader, &playback]() {
+			playback.start(qBound(MinDelay, reader.nextImageDelay(), 10000));
+		};
+		connect(&playback, &QTimer::timeout, &preview, [&, schedule, position = 1]() mutable {
+			if (position == frames) {
+				buffer.seek(0);
+				reader.setDevice(&buffer);
+				reader.setFormat("gif");
+				position = 0;
+			}
+			const auto frame = reader.read();
+			if (frame.size() != first.size())
+				return;
+			preview.setFrame(frame);
+			++position;
+			schedule();
+		});
+		schedule();
+	}
 	QSlider zoom(Qt::Horizontal);
 	zoom.setAccessibleName(tr("Zoom"));
 	zoom.setRange(100, 400);

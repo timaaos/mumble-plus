@@ -2,10 +2,10 @@
 name: Build and Test
 
 on:
-  push:
-    branches: '*'
-  pull_request:
-    branches: '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -27,6 +27,7 @@ jobs:
             avahi-libdns \
             boost-libs \
             cmake \
+            giflib \
             git \
             libsndfile \
             ninja \
@@ -45,7 +46,7 @@ jobs:
           cmake -G Ninja .. -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=cmake/mumble_dependency_provider.cmake \
             -Dtests=ON \
-            -Dsymbols=ON \
+            -Dsymbols=OFF -Doverlay=OFF \
             -Ddisplay-install-paths=ON \
             -Dice=OFF \
             -DCMAKE_UNITY_BUILD=ON

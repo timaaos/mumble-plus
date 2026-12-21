@@ -72,7 +72,19 @@ mkdir -p "$buildDir"
 
 cd "$buildDir"
 
-# Run cmake with all necessary options
+vcpkg_options=()
+if [[ "$build_type" = "static" ]]; then
+    vcpkg_options=(
+        "-DCMAKE_TOOLCHAIN_FILE=$MUMBLE_ENVIRONMENT_DIR/scripts/buildsystems/vcpkg.cmake"
+        "-DVCPKG_TARGET_TRIPLET=$MUMBLE_VCPKG_TRIPLET"
+        "-DIce_HOME=$MUMBLE_ENVIRONMENT_DIR/installed/$MUMBLE_VCPKG_TRIPLET"
+    )
+fi
+
+gif_options=()
+if [[ -n "$GIF_LIBRARY" ]]; then
+    gif_options+=("-DGIF_INCLUDE_DIR=$GIF_INCLUDE_DIR" "-DGIF_LIBRARY=$GIF_LIBRARY")
+fi
 cmake -G Ninja \
 	  -S "$GITHUB_WORKSPACE" \
 	  -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
@@ -80,11 +92,12 @@ cmake -G Ninja \
 	  -DCMAKE_C_COMPILER=$MUMBLE_CC \
 	  -DCMAKE_CXX_COMPILER=$MUMBLE_CXX \
 	  $OS_SPECIFIC_CMAKE_OPTIONS \
+	  "${gif_options[@]}" \
 	  $CMAKE_OPTIONS \
       -DCMAKE_UNITY_BUILD=ON \
 	  -Ddisplay-install-paths=ON \
 	  $ADDITIONAL_CMAKE_OPTIONS \
-	  $VCPKG_CMAKE_OPTIONS
+	  "${vcpkg_options[@]}"
 
 # Actually build
 cmake --build . --config $BUILD_TYPE

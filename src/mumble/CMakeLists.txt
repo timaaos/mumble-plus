@@ -1199,7 +1199,6 @@ target_include_directories(${TARGET_NAME} INTERFACE
 )
 
 if(packaging AND WIN32)
-	set(overlay ON)
 	set(plugins ON)
 
 	if(translations)
@@ -1245,7 +1244,7 @@ if(packaging AND WIN32)
 			${CMAKE_BINARY_DIR}/installer/client
 	)
 
-	if (64_BIT AND overlay-xcompile)
+	if (overlay AND 64_BIT AND overlay-xcompile)
 		# Compilation of the xcompiled overlay binaries is handled by means of an external project
 		# We make the mumble target depend on the custom target created by ExternalProject_Add
 		# to ensure that the external project is built before the mumble target, ensuring that

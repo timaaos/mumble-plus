@@ -592,8 +592,8 @@ QAbstractSpinBox {
 QComboBox,
 QSpinBox,
 QAbstractSpinBox {
-  border: 1px solid #414559;
-  background-color: #414559;
+  border: 1px solid #626880;
+  background-color: #242736;
 }
 
 QLineEdit,
@@ -711,8 +711,8 @@ QRadioButton {
 
 QCheckBox::indicator,
 QTreeView::indicator {
-  background-color: #414559;
-  border: 1px solid #414559;
+  background-color: #242736;
+  border: 1px solid #b5bfe2;
   height: 13px;
   width: 13px;
   margin-top: 1px;

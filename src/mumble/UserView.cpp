@@ -33,7 +33,7 @@ void UserDelegate::adjustIcons(int iconTotalDimension, int iconIconPadding, int 
 QSize UserDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const {
 	QSize size = QStyledItemDelegate::sizeHint(option, index);
 	if (!Global::get().s.bMinimalView) {
-		size.setHeight(qMax(36, size.height() + 6));
+		size.setHeight(qMax(index.data(UserModel::ServerRole).isValid() ? 56 : 36, size.height() + 6));
 		size.rwidth() += 34;
 	}
 	return size;
@@ -92,9 +92,11 @@ void UserDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, 
 		o.rect.adjust(0, 0, -28, 0);
 	}
 	if (avatar.isValid()) {
-		const QRect square(o.rect.left() + 2, o.rect.top() + (o.rect.height() - 28) / 2, 28, 28);
+		const bool large = server.isValid() && !Global::get().s.bMinimalView;
+		const int side = large ? 40 : 28;
+		const QRect square(o.rect.left() + (large ? 8 : 2), o.rect.top() + (o.rect.height() - side) / 2, side, side);
 		avatar.value< QIcon >().paint(painter, square);
-		o.rect.adjust(34, 0, 0, 0);
+		o.rect.adjust(large ? 56 : 34, 0, 0, 0);
 		o.features.setFlag(QStyleOptionViewItem::HasDecoration, false);
 		o.icon = QIcon();
 	} else {

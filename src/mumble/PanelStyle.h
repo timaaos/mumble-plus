@@ -10,10 +10,10 @@
 namespace PanelStyle {
 inline QString scrollBars() {
 	return QStringLiteral("QScrollBar { background: transparent; border: none; }"
-						  "QScrollBar:vertical { width: 12px; margin: 9px 0; }"
+						  "QScrollBar:vertical { width: 9px; margin: 6px 0; }"
 						  "QScrollBar:horizontal { height: 12px; margin: 0 9px; }"
 						  "QScrollBar::handle { border: none; border-radius: 3px; }"
-						  "QScrollBar::handle:vertical { margin: 0 3px; min-height: 22px; }"
+						  "QScrollBar::handle:vertical { margin: 0 2px; min-height: 22px; }"
 						  "QScrollBar::handle:horizontal { margin: 3px 0; min-width: 22px; }"
 						  "QScrollBar::add-page, QScrollBar::sub-page, QScrollBar::add-line, QScrollBar::sub-line {"
 						  "background: transparent; border: none; height: 0; width: 0; }");

@@ -7,6 +7,7 @@
 #define MUMBLE_MUMBLE_AVATAR_H_
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QIcon>
 #include <QImageReader>
 #include <QTimer>
@@ -14,6 +15,7 @@
 // The timer only schedules repaints. Decoding resumes on demand when a visible
 // row or the profile strip asks for another frame.
 class Avatar : public QTimer {
+	Q_DECLARE_TR_FUNCTIONS(Avatar)
 public:
 	static constexpr int Side      = 256;
 	static constexpr int MaxBytes  = 256 * 1024;
@@ -34,6 +36,7 @@ private:
 	QIcon m_current;
 	int m_frameCount = 1;
 	int m_delay      = 0;
+	int m_remaining  = 0;
 	int m_position   = 0;
 	void rewind();
 };

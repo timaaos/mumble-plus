@@ -32,7 +32,7 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	auto *title    = new QLabel(this);
 	title->setTextFormat(Qt::PlainText);
 	title->setText(displayName);
-	title->setWordWrap(true);
+	title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	title->setStyleSheet(QStringLiteral("font-size: 22px; font-weight: bold;"));
 	identity->addWidget(title);
 	changeAvatar = new QPushButton(tr("Change…"), this);
@@ -49,14 +49,8 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	pictureActions->addStretch();
 	identity->addLayout(pictureActions);
 	header->addLayout(identity, 1);
+	header->setContentsMargins(0, 0, 0, 10);
 	layout->addLayout(header);
-	auto *rule = new QFrame(this);
-	rule->setFixedHeight(2);
-	rule->setStyleSheet(QStringLiteral("background: %1; border: none;").arg(SkinColors::icon.name()));
-	layout->addSpacing(6);
-	layout->addWidget(rule);
-	layout->addSpacing(6);
-
 	auto label = [this](const QString &text, QWidget *field) {
 		auto *caption = new QLabel(text, this);
 		QFont bold    = caption->font();
@@ -67,10 +61,16 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	};
 	m_name = new QLineEdit(username, this);
 	m_name->setMinimumHeight(34);
+	auto refreshTitle = [title, displayName](const QString &name) {
+		const auto text = name.trimmed().isEmpty() ? displayName : name;
+		title->setText(title->fontMetrics().elidedText(text, Qt::ElideRight, qMax(160, title->width())));
+		title->setToolTip(text.toHtmlEscaped());
+	};
+	connect(m_name, &QLineEdit::textChanged, title, refreshTitle);
+	refreshTitle(username);
 	layout->addWidget(label(tr("Username"), m_name));
 	layout->addWidget(m_name);
-	auto *note =
-		new QLabel(tr("Name changes apply on your next connection."), this);
+	auto *note = new QLabel(tr("Name changes apply on your next connection."), this);
 	note->setWordWrap(true);
 	layout->addWidget(note);
 	layout->addSpacing(8);
@@ -108,7 +108,7 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	connect(m_name, &QLineEdit::textChanged, this, &ProfileDialog::validate);
 	connect(m_about, &QPlainTextEdit::textChanged, this, &ProfileDialog::validate);
 	validate();
-	resize(490, 480);
+	resize(490, 510);
 }
 
 void ProfileDialog::setImportMode(const QString &existingName, bool existing) {
@@ -117,7 +117,7 @@ void ProfileDialog::setImportMode(const QString &existingName, bool existing) {
 		auto *notice = new QLabel(tr("This will update the existing profile for %1.").arg(existingName), this);
 		notice->setTextFormat(Qt::PlainText);
 		notice->setWordWrap(true);
-		static_cast<QVBoxLayout *>(layout())->insertWidget(0, notice);
+		static_cast< QVBoxLayout * >(layout())->insertWidget(0, notice);
 	}
 }
 

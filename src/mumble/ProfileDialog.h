@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <QCoreApplication>
 #include <QDialog>
 #include <QIcon>
 
@@ -15,6 +16,7 @@ class QPlainTextEdit;
 class QPushButton;
 
 class ProfileDialog : public QDialog {
+	Q_DECLARE_TR_FUNCTIONS(ProfileDialog)
 public:
 	static constexpr int Deleted = QDialog::Accepted + 1;
 	ProfileDialog(QWidget *parent, const QString &username, const QString &displayName, const QIcon &avatar,

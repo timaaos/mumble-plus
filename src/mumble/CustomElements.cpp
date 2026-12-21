@@ -24,6 +24,19 @@
 #include <QtWidgets/QScrollBar>
 
 LogTextBrowser::LogTextBrowser(QWidget *p) : QTextBrowser(p) {
+	viewport()->setMouseTracking(true);
+}
+
+void LogTextBrowser::mouseMoveEvent(QMouseEvent *event) {
+	QTextBrowser::mouseMoveEvent(event);
+	if (event->buttons() != Qt::NoButton)
+		return;
+	const QPoint offset(horizontalScrollBar()->value(), verticalScrollBar()->value());
+	const auto name = document()->documentLayout()->imageAt(event->position() + offset);
+	if (!name.isEmpty() && !ChatImages::image(*document(), name).isNull())
+		viewport()->setCursor(Qt::PointingHandCursor);
+	else if (anchorAt(event->pos()).isEmpty())
+		viewport()->setCursor(Qt::IBeamCursor);
 }
 
 void LogTextBrowser::mouseReleaseEvent(QMouseEvent *event) {
@@ -154,14 +167,13 @@ QSize ChatbarTextEdit::sizeHint() const {
 
 void ChatbarTextEdit::resizeEvent(QResizeEvent *e) {
 	QTextEdit::resizeEvent(e);
-	const int inset = qMax(0, (minimumHeight() - fontMetrics().height() - 12) / 2);
-	if (viewportMargins().top() != inset) {
-		setViewportMargins(0, inset, 0, 0);
-	}
 	QTimer::singleShot(0, this, SLOT(doScrollbar()));
 
 	if (bDefaultVisible) {
-		QTimer::singleShot(0, [this]() { applyPlaceholder(); });
+		QTimer::singleShot(0, this, [this]() {
+			if (bDefaultVisible)
+				applyPlaceholder();
+		});
 	}
 }
 
@@ -172,7 +184,15 @@ void ChatbarTextEdit::doResize() {
 
 void ChatbarTextEdit::doScrollbar() {
 	const int documentHeight = static_cast< int >(document()->documentLayout()->documentSize().height());
-	setVerticalScrollBarPolicy(documentHeight > height() ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAlwaysOff);
+	// The viewport already excludes theme padding. Add back the previous
+	// inset so wrapping and clearing a message cannot accumulate offsets.
+	const int available = viewport()->height() + viewportMargins().top();
+	const int topPadding = viewport()->y() - viewportMargins().top();
+	const int inset = minimumHeight() > 0 ? qBound(0, (height() - documentHeight) / 2 - topPadding,
+												 qMax(0, available - documentHeight)) : 0;
+	if (viewportMargins().top() != inset)
+		setViewportMargins(0, inset, 0, 0);
+	setVerticalScrollBarPolicy(documentHeight > available ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAlwaysOff);
 	ensureCursorVisible();
 }
 

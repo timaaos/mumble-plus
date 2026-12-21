@@ -32,7 +32,8 @@ public:
 	// Reserve the overhang in the tree viewport so the last row remains accessible.
 	static constexpr int CompactWidth = 600;
 	static constexpr int AvatarOverhang   = 18;
-	static constexpr int ProfileClearance = AvatarOverhang + 4;
+	static constexpr int CornerRadius = 12;
+	static constexpr int ProfileClearance = AvatarOverhang + 4 + CornerRadius;
 
 protected:
 	bool eventFilter(QObject *object, QEvent *event) override;

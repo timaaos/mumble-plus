@@ -1,69 +1,43 @@
-name: Build
+name: MumblePlus
 
 on:
   push:
-    branches: '*'
-  pull_request:
-    branches: '*'
+    branches: [master]
   workflow_dispatch:
     inputs:
-      SIGN_WINDOWS_INSTALLER:
-        description: 'Sign Windows Installer'
-        required: true
+      linux_arm:
+        description: Build Linux for ARM64 instead of x86-64
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
 env:
-  # Customize the CMake build type here (Release, Debug, RelWithDebInfo, etc.)
   BUILD_TYPE: Release
   CMAKE_OPTIONS: >
-    -Dtests=ON
-    -Dsymbols=ON
-    -Ddisplay-install-paths=ON
+    -Dtests=ON -Dsymbols=OFF -Doverlay=OFF
     -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
     -DCMAKE_C_COMPILER_LAUNCHER=ccache
-  CCACHE_COMPRESSLEVEL: 10
-
 
 jobs:
-
-  fetch_build_number:
-    runs-on: ubuntu-latest
-    outputs:
-      build_number: ${{ steps.fetch.outputs.build_number }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-            fetch-depth: 1
-      - id: fetch
-        shell: bash
-        run: |
-          build_version="$("${{ github.workspace }}/scripts/mumble-version.py")"
-          build_number="$("${{ github.workspace }}/scripts/mumble-build-number.py" \
-            --commit "${{ github.sha }}" --version "${build_version}" \
-            --password "${{ secrets.BUILD_NUMBER_TOKEN }}" --default 0)"
-          echo "Build Number: ${build_version}.${build_number}"
-          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
-
-
   build:
-    needs: [ fetch_build_number ]
-
     strategy:
-        fail-fast: false
-        matrix:
-            include:
-            - {os: ubuntu-24.04, type: shared, arch: x86_64, compiler: gcc}
-            - {os: ubuntu-26.04, type: shared, arch: x86_64, compiler: gcc}
-            - {os: ubuntu-26.04, type: shared, arch: arm64, compiler: gcc}
-            - {os: ubuntu-26.04, type: static, arch: x86_64, compiler: gcc}
-            - {os: ubuntu-26.04, type: shared, arch: x86_64, compiler: gcc-16}
-            - {os: ubuntu-26.04, type: shared, arch: x86_64, compiler: clang-22}
-            - {os: windows-2025, type: static, arch: x86_64, compiler: cl}
-            - {os: windows-2025, type: static, arch: x86_64, compiler: clang-cl}
-            - {os: macos-15, type: static, arch: arm64, compiler: clang}
+      fail-fast: false
+      matrix:
+        include:
+          - os: ${{ inputs.linux_arm && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+            type: shared
+            arch: ${{ inputs.linux_arm && 'arm64' || 'x86_64' }}
+            compiler: gcc
+          - {os: windows-2025, type: static, arch: x86_64, compiler: cl}
+          - {os: macos-15, type: static, arch: arm64, compiler: clang}
 
-    runs-on: ${{ matrix.os }}${{ (matrix.arch == 'arm64' && startsWith(matrix.os, 'ubuntu')) && '-arm' || '' }}
+    runs-on: ${{ matrix.os }}
 
     steps:
     - uses: actions/checkout@v6
@@ -81,7 +55,8 @@ jobs:
       run: $GITHUB_WORKSPACE/.github/workflows/set_environment_variables.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}" "${{ matrix.compiler }}" "${{ github.workspace }}"
       shell: bash
 
-    - uses: actions/cache/restore@v5
+    - uses: actions/cache@v5
+      if: matrix.type == 'static'
       with:
           path: '${{ env.MUMBLE_ENVIRONMENT_DIR }}'
           key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}
@@ -97,52 +72,57 @@ jobs:
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
 
+    - name: Install static giflib for Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        vcpkg install giflib:x64-windows-static-md --classic
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        $root = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md"
+        $lib = Get-ChildItem "$root/lib/*gif*.lib" | Select-Object -First 1
+        if (!$lib) { throw "giflib library missing" }
+        "GIF_INCLUDE_DIR=$root/include" >> $env:GITHUB_ENV
+        "GIF_LIBRARY=$($lib.FullName)" >> $env:GITHUB_ENV
+
+    - name: Install static giflib for macOS
+      if: runner.os == 'macOS'
+      run: |
+        brew install giflib
+        echo "GIF_INCLUDE_DIR=$(brew --prefix giflib)/include" >> "$GITHUB_ENV"
+        echo "GIF_LIBRARY=$(brew --prefix giflib)/lib/libgif.a" >> "$GITHUB_ENV"
+
     - name: Build
       run: ./.github/workflows/build.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}"
       shell: bash
       env:
-          MUMBLE_BUILD_NUMBER: ${{ needs.fetch_build_number.outputs.build_number }}
+          MUMBLE_BUILD_NUMBER: ${{ github.run_number }}
 
     - name: Test
       working-directory: ${{ github.workspace }}/build
       shell: bash
       run: ctest --output-on-failure -C $BUILD_TYPE
 
-    - if: ${{ inputs.SIGN_WINDOWS_INSTALLER && startsWith(matrix.os, 'windows') && matrix.compiler == 'cl' }}
-      uses: ./.github/actions/sign-binaries
-      with:
-          signpath-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          build-number: ${{ needs.fetch_build_number.outputs.build_number }}
-          type: ${{ matrix.type }}
-          os: ${{ matrix.os }}
-          arch: ${{ matrix.arch }}
+    - name: Check Windows installers and stage portable client
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./.github/workflows/portable.ps1
 
-    - if: ${{ !inputs.SIGN_WINDOWS_INSTALLER && matrix.type == 'static' }}
-      name: Publish
-      uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@v7
+      if: runner.os == 'Windows'
       with:
-        name: 'Mumble_${{ matrix.os }}.${{ matrix.compiler }}.${{ matrix.arch }}'
-        compression-level: 9
+        name: MumblePlus-Windows-x64-portable
+        retention-days: 5
+        if-no-files-found: error
+        path: build/portable/
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: MumblePlus-${{ matrix.os }}-${{ matrix.arch }}
+        retention-days: 5
         path: |
           build/mumble
+          build/mumble-server
           build/Mumble.app
           build/Mumble*.dmg
-          build/mumble-server
-          build/**/mumble*.msi
-          build/**/mumble*.exe
-          build/**/plugins/*.pdb
-          build/**/mumble.pdb
-          build/**/mumble_ol*.pdb
-          build/**/mumble-server.pdb
-          build/**/rnnoise.pdb
-          build/**/speexdsp.pdb
-
-      # We don't want to save the build env in a cache on a PR as caches are scoped
-      # to branches and while PRs can access caches from the default branch, they
-      # can't access the cache of other PRs. Hence, it is kind of a waste to save
-      # the cache on a PR
-    - if: ${{ matrix.type  == 'static' && github.event_name != 'pull_request' }}
-      uses: actions/cache/save@v5
-      with:
-          path: '${{ env.MUMBLE_ENVIRONMENT_DIR }}'
-          key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}
+          build/installer/**/mumble*.msi
+          build/installer/**/mumble*.exe

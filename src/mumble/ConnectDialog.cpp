@@ -1241,11 +1241,6 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		qpbAdd->setVisible(!Global::get().s.disableConnectDialogEditing);
 
 		m_details = new ServerDetails(this, list, qpbAdd);
-		m_details->directoryAction = new QPushButton(this);
-		m_details->directoryAction->setObjectName(QStringLiteral("publicDirectory"));
-		m_details->directoryAction->setAutoDefault(false);
-		list->addWidget(m_details->directoryAction);
-		connect(m_details->directoryAction, &QPushButton::clicked, this, &ConnectDialog::openDirectory);
 		gridLayout->addWidget(m_details, 1, 0, 3, 1);
 		m_details->actions = new QWidget(this);
 		m_details->actions->setObjectName(QStringLiteral("serverActions"));
@@ -1305,18 +1300,10 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 			}
 		});
 		updateDetails();
-		updateDirectoryAction();
 		if (qtwServers->siPublic) {
 			qtwServers->siPublic->setExpanded(true);
 		}
 	}
-}
-
-void ConnectDialog::updateDirectoryAction() {
-	auto *action = m_details->directoryAction;
-	const auto &settings = Global::get().s;
-	action->setVisible(settings.bDisablePublicList || (bAllowPing && !settings.bPingServersDialogViewed));
-	action->setText(settings.bDisablePublicList ? tr("Show public servers") : tr("Enable public server pings…"));
 }
 
 void ConnectDialog::openDirectory() {
@@ -1326,6 +1313,11 @@ void ConnectDialog::openDirectory() {
 		// directory alone is not consent to send packets to its entries.
 		settings.bDisablePublicList = false;
 		settings.bPingServersDialogViewed = false;
+		if (auto *existing = qtwServers->siPublic) {
+			existing->setHidden(false);
+			existing->setExpanded(true);
+			return;
+		}
 		auto *group = new ServerItem(ServerView::tr("Public Internet"), ServerItem::PublicType);
 		qtwServers->siPublic = group;
 		group->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
@@ -1333,18 +1325,7 @@ void ConnectDialog::openDirectory() {
 		group->setExpanded(true);
 	} else if (!bPublicInit && qlPublicServers.isEmpty()) {
 		initList();
-	} else if (bAllowPing && !settings.bPingServersDialogViewed) {
-		const auto result = QMessageBox::question(this, tr("Consent to the transmission of private data"),
-			tr("Checking latency and user counts shares your IP address with every public server. Enable these checks?"),
-			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-		if (result == QMessageBox::Yes) {
-			settings.bPingServersDialogViewed = true;
-			for (auto *server : qtwServers->siPublic->qlChildren) {
-				startDns(server);
-			}
-		}
 	}
-	updateDirectoryAction();
 }
 
 QPushButton *ConnectDialog::connectButton() const {
@@ -1645,6 +1626,29 @@ void ConnectDialog::on_qtwServers_customContextMenuRequested(const QPoint &mpos)
 		}
 	}
 
+	if (m_details) {
+		qmPopup->addSeparator();
+		auto *toggle = qmPopup->addAction(tr("Show public servers"));
+		if (!Global::get().s.bDisablePublicList && !bPublicInit && qlPublicServers.isEmpty())
+			qmPopup->addAction(tr("Retry public server list"), this, &ConnectDialog::openDirectory);
+		toggle->setCheckable(true);
+		toggle->setChecked(!Global::get().s.bDisablePublicList);
+		connect(toggle, &QAction::triggered, this, [this](bool show) {
+			if (show) {
+				openDirectory();
+				return;
+			}
+			Global::get().s.bDisablePublicList = true;
+			if (auto *group = qtwServers->siPublic) {
+				for (auto *entry : group->qlChildren)
+					stopDns(entry);
+				group->setExpanded(false);
+				group->setHidden(true);
+				qtwServers->clearSelection();
+				qtwServers->setCurrentItem(nullptr);
+			}
+		});
+	}
 	qmPopup->popup(qtwServers->viewport()->mapToGlobal(mpos), nullptr);
 }
 
@@ -1876,7 +1880,7 @@ void ConnectDialog::timeTick() {
 		si = hover;
 	}
 
-	if (si && (si->bParent || (si->itType == ServerItem::PublicType && !Global::get().s.bPingServersDialogViewed))) {
+	if (si && (si->bParent || (si->itType == ServerItem::PublicType && (Global::get().s.bDisablePublicList || !Global::get().s.bPingServersDialogViewed)))) {
 		si = nullptr;
 	}
 	if (si) {
@@ -1918,7 +1922,7 @@ void ConnectDialog::timeTick() {
 		} while (si->qlAddresses.isEmpty() || !expanded);
 	}
 
-	if (si->itType == ServerItem::PublicType && !Global::get().s.bPingServersDialogViewed) {
+	if (si->itType == ServerItem::PublicType && (Global::get().s.bDisablePublicList || !Global::get().s.bPingServersDialogViewed)) {
 		return;
 	}
 	for (const ServerAddress &addr : si->qlAddresses) {
@@ -1979,7 +1983,7 @@ void ConnectDialog::addCountriesToSearchLocation() const {
 }
 
 void ConnectDialog::startDns(ServerItem *si) {
-	if (!bAllowHostLookup || (si->itType == ServerItem::PublicType && !Global::get().s.bPingServersDialogViewed)) {
+	if (!bAllowHostLookup || (si->itType == ServerItem::PublicType && (Global::get().s.bDisablePublicList || !Global::get().s.bPingServersDialogViewed))) {
 		return;
 	}
 
@@ -2206,21 +2210,16 @@ void ConnectDialog::udpReply() {
 }
 
 void ConnectDialog::fetched(QByteArray xmlData, QUrl, QMap< QString, QString > headers) {
+ if (Global::get().s.bDisablePublicList) { bPublicInit = false; return; }
 	QDomDocument doc;
 	if (xmlData.isEmpty() || !doc.setContent(xmlData)) {
 		bPublicInit = false;
-		if (m_details) {
-			m_details->directoryAction->setText(tr("Retry public server list"));
-			m_details->directoryAction->show();
-		} else {
+		if (!m_details) {
 			QMessageBox::warning(this, QLatin1String("Mumble"), tr("Failed to fetch server list"), QMessageBox::Ok);
 		}
 		return;
 	}
 	bPublicInit = true;
-	if (m_details) {
-		updateDirectoryAction();
-	}
 
 	qlPublicServers.clear();
 	qsUserCountry       = headers.value(QLatin1String("Geo-Country"));

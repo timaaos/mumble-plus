@@ -1,4 +1,4 @@
-# Developing the custom fork
+# Developing MumblePlus
 
 The fork adds optional features while retaining interoperability with standard
 Mumble clients and servers. Screen sharing and camera video are the first planned
@@ -41,8 +41,9 @@ capture and transport prototype.
 When disconnected, the default sidebar layout shows the server browser.
 Favorites, local servers and the public directory share a scrollable list.
 Search by name or host. Public entries stay visible even with no users or
-ping replies. If the public list is disabled, select **Show public servers**
-to enable it. The directory is fetched from Mumble. Querying individual
+ping replies. Right-click the server list and toggle **Show public servers**.
+If fetching the directory fails, use **Retry public server list** in the same
+menu. The directory is fetched from Mumble. Querying individual
 public servers for latency and user counts requires ping consent.
 Use **Add server** at the top or select a server to edit or connect.
 At 600 logical pixels and above, the selected server has a details panel
@@ -115,8 +116,10 @@ to open the original in the image viewer. External images stay blocked.
 Hover over a user for their avatar, name and a short plain-text description.
 Click the comment icon to read the complete formatted comment.
 
-The list and profile strip share an avatar player. It displays frame one at
-rest and advances at most once every 80 ms during speech, whispers and shouts.
+The list and profile strip share an avatar player. It pauses on the current
+frame at rest and resumes during speech, whispers and shouts. The crop editor
+previews the animation using the GIF frame delays. Frame delays have an 80 ms minimum.
+Speaking uses a steady theme-colored outline around profile pictures.
 The client looks up the existing Mumble texture hash in its cache and requests
 missing images from the server. No extra ports or protocol changes are needed.
 Unsupported formats and dimensions use the fallback avatar in this view.
@@ -294,3 +297,12 @@ late joins requiring a keyframe, and service failure while voice continues.
 Choose measurable voice-latency and video-resource budgets from the baseline
 before evaluating the implementation. System-audio sharing, recording, and remote
 control are deferred.
+
+
+## Fork builds
+
+Pushes to master run one unsigned release build per platform (Linux x86-64,
+Windows x86-64 and macOS ARM64). Dispatch MumblePlus with linux_arm enabled
+to substitute ARM64 Linux. Dispatch the FreeBSD workflow separately. Artifacts
+expire after five days. These builds use the default video-off configuration.
+No upstream build number, signing service or publication token is required.

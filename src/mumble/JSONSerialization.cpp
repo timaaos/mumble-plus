@@ -5,6 +5,7 @@
 
 #include "JSONSerialization.h"
 #include "Cert.h"
+#include "Log.h"
 #include "SettingsMacros.h"
 
 
@@ -120,6 +121,8 @@ void to_json(nlohmann::json &j, const Settings &settings) {
 		j["shortcuts"]["defined"] = genericShortcuts;
 	}
 
+	// Distinguish an intentional silent configuration from the old no-TTS defaults.
+	j["messages"]["channelSoundDefaults"] = true;
 	if (settings.qmMessages != defaultValues.qmMessages) {
 		j["messages"]["traits"] = settings.qmMessages;
 	}
@@ -198,6 +201,35 @@ void from_json(const nlohmann::json &j, Settings &settings) {
 	}
 	if (json.contains("messages") && json.at("messages").contains("sounds")) {
 		settings.qmMessageSounds = json.at("messages").at("sounds");
+	}
+
+	if (!json.contains("messages") || !json.at("messages").contains("channelSoundDefaults")) {
+		const Settings defaults;
+		const auto &messages = json["messages"];
+		if (messages.contains("traits") && !settings.bTTS) {
+			// Older clients persisted every event when saving without TTS support.
+			// Upgrade only a complete match, leaving customized event flags alone.
+			auto legacy = defaults.qmMessages;
+			for (auto &flags : legacy) {
+				if (flags & Settings::LogSoundfile)
+					flags = (flags ^ Settings::LogSoundfile) | Settings::LogTTS;
+			}
+			auto silent = legacy;
+			for (auto &flags : silent)
+				flags &= ~static_cast<quint32>(Settings::LogTTS);
+			if (settings.qmMessages == legacy || settings.qmMessages == silent)
+				settings.qmMessages = defaults.qmMessages;
+		} else if (!messages.contains("traits") && settings.bTTS) {
+			for (auto &flags : settings.qmMessages) {
+				if (flags & Settings::LogSoundfile)
+					flags = (flags ^ Settings::LogSoundfile) | Settings::LogTTS;
+			}
+		}
+		for (const auto type : { Log::SelfChannelJoin, Log::SelfChannelJoinOther, Log::ChannelJoin, Log::ChannelLeave,
+								 Log::ChannelJoinConnect, Log::ChannelLeaveDisconnect }) {
+			if (settings.qmMessageSounds.value(type).isEmpty())
+				settings.qmMessageSounds[type] = defaults.qmMessageSounds.value(type);
+		}
 	}
 
 	if (json.contains("lcd") && json.at("lcd").contains("devices")) {

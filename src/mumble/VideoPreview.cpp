@@ -34,14 +34,16 @@ VideoPreview::VideoPreview(QWidget *parent)
 	: QWidget(parent), m_session(this), m_screen(this), m_window(this), m_camera(this), m_video(this), m_status(this),
 	  m_toolbar(this), m_layout(this) {
 	setObjectName(QLatin1String("VideoPreview"));
-	setMinimumHeight(160);
+	setAttribute(Qt::WA_StyledBackground);
+ setStyleSheet(QStringLiteral("QWidget#VideoPreview { background: palette(base); border-radius: 10px; }"));
+ setMinimumHeight(160);
 	m_video.setMinimumSize(160, 90);
 	m_status.setWordWrap(true);
 	m_status.setObjectName(QLatin1String("VideoPreviewStatus"));
 	m_status.setTextFormat(Qt::PlainText);
 	m_toolbar.setMovable(false);
 	m_toolbar.addAction(tr("Stop preview"), this, &VideoPreview::stop);
-	m_layout.setContentsMargins(0, 0, 0, 0);
+	m_layout.setContentsMargins(8, 8, 8, 8);
 	m_layout.addWidget(&m_status);
 	m_layout.addWidget(&m_video, 1);
 	m_layout.addWidget(&m_toolbar);

@@ -537,7 +537,8 @@ void MainWindow::setupGui() {
 	m_contentTabs->addTab(tr("Video"));
 	m_contentTabs->hide();
 	m_videoHint = new QLabel(tr("Choose a source from the Video menu to start a local preview."), content);
-	m_videoHint->setWordWrap(true);
+	m_videoHint->setStyleSheet(QStringLiteral("background: palette(base); border-radius: 10px; padding: 12px;"));
+ m_videoHint->setWordWrap(true);
 	m_videoHint->setAlignment(Qt::AlignCenter);
 	m_videoHint->hide();
 	m_divider = new CompactDivider(*this, *qdwLog, *m_contentTabs, [this]() { updateCompactLayout(); });
@@ -640,7 +641,8 @@ void MainWindow::setupGui() {
 	qaFilterToggle->setChecked(Global::get().s.bFilterActive);
 	on_qaFilterToggle_triggered();
 
-	qaHelpWhatsThis->setShortcuts(QKeySequence::WhatsThis);
+	qaHelpWhatsThis->setVisible(false);
+ qtvUsers->setUniformRowHeights(false);
 
 	qaConfigMinimal->setChecked(Global::get().s.bMinimalView);
 	qaConfigMinimal->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+M")));
@@ -1768,7 +1770,13 @@ void MainWindow::setupView(bool toggle_minimize) {
 	qtvUsers->setProfileClearance(showit && !m_compact ? ChannelSidebar::ProfileClearance : 0);
 	qtvUsers->setStyleSheet(framed ? PanelStyle::tree() : QString());
 	for (QWidget *view : { static_cast<QWidget *>(qteLog), static_cast<QWidget *>(qteChat) }) {
-		view->setStyleSheet(framed ? QStringLiteral("QTextBrowser#qteLog, QTextEdit#qteChat { border: none; border-radius: 0; }") + PanelStyle::scrollBars() : QString());
+		const auto corners = view == qteLog
+			? QStringLiteral("border-top-left-radius: 9px; border-top-right-radius: 9px;")
+			: QStringLiteral("border-bottom-left-radius: 9px; border-bottom-right-radius: 9px;");
+		view->setStyleSheet(framed ? QStringLiteral("QTextBrowser#qteLog, QTextEdit#qteChat { border: none; "
+													"border-radius: 0; margin: 0; padding: 5px 7px; %1 }").arg(corners)
+									 + PanelStyle::scrollBars()
+								   : QString());
 	}
 	qteChat->setMinimumHeight(framed ? m_sidebar->profileHeight() : 0);
 	qteChat->updateGeometry();
@@ -2949,6 +2957,11 @@ void MainWindow::updateCompactLayout() {
 		m_contentTabs->setCurrentIndex(m_videoPreview->isHidden() ? 0 : 1);
 	}
 	const bool folded = compact && m_divider->folded();
+	if (m_contentTabs->property("folded").toBool() != folded) {
+		m_contentTabs->setProperty("folded", folded);
+		m_contentTabs->setStyleSheet(folded ? QStringLiteral("QTabBar::tab, QTabBar::tab:selected { background: palette(base); color: palette(text); border: none; } QTabBar::tab:hover { background: palette(button); }")
+			: QStringLiteral("QTabBar::tab { border: none; }"));
+	}
 	const bool video  = compact && !folded && m_contentTabs->currentIndex() == 1;
 	m_contentTabs->setVisible(compact);
 	if (compact && !video && !m_videoPreview->isHidden()) {
