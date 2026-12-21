@@ -102,6 +102,10 @@ jobs:
       shell: bash
       run: ctest --output-on-failure -C $BUILD_TYPE
 
+    - name: Package and smoke-test Linux AppImage
+      if: runner.os == 'Linux'
+      run: bash .github/workflows/appimage.sh
+
     - name: Check Windows installers and stage portable client
       if: runner.os == 'Windows'
       shell: pwsh
@@ -120,6 +124,7 @@ jobs:
         name: MumblePlus-${{ matrix.os }}-${{ matrix.arch }}
         retention-days: 5
         path: |
+          build/MumblePlus-*.AppImage
           build/mumble
           build/mumble-server
           build/Mumble.app

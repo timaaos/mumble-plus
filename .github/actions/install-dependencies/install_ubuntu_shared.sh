@@ -41,6 +41,9 @@ sudo apt -y install \
 	ninja-build \
 	pkg-config \
 	qt6-base-dev \
+	qmake6 \
+	qt6-wayland \
+	libqt6sql6-sqlite \
 	qt6-svg-dev \
 	qt6-tools-dev \
 	libboost-dev \
