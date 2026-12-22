@@ -53,6 +53,47 @@ private slots:
 			QCOMPARE(image.pixelColor(QPoint(170, y) * image.devicePixelRatio()), surface);
 	}
 
+	void firstRunProfile() {
+		ProfileDialog dialog(nullptr, {}, QStringLiteral("Your profile"), Avatar::displayIcon({}), true, false, 5000, true);
+		dialog.setDescription({}, false);
+		dialog.show();
+		QCoreApplication::processEvents();
+		auto *save = dialog.findChild< QDialogButtonBox * >()->button(QDialogButtonBox::Save);
+		QVERIFY(dialog.importBackup && dialog.importBackup->isVisible());
+		QVERIFY(!dialog.findChild< QPlainTextEdit * >()->isVisible());
+		QVERIFY(!save->isEnabled());
+		dialog.setUsername(QStringLiteral("SuperUser"));
+		QVERIFY(!save->isEnabled());
+		dialog.setUsername(QStringLiteral("  Fern  "));
+		QVERIFY(save->isEnabled());
+		QCOMPARE(dialog.username(), QStringLiteral("Fern"));
+		QTest::keyClick(dialog.findChild< QLineEdit * >(), Qt::Key_Return);
+		QCOMPARE(dialog.result(), static_cast< int >(QDialog::Accepted));
+	}
+
+	void profileCertificateDetails() {
+		ProfileDialog dialog(nullptr, QStringLiteral("Fern"), QStringLiteral("Fern"), Avatar::displayIcon({}), true,
+							 false, 5000);
+		const QString digest(40, QLatin1Char('a'));
+		dialog.setCertificateInfo(digest, QDate(2030, 1, 2));
+		dialog.show();
+		QCoreApplication::processEvents();
+		auto *toggle = dialog.findChild< QToolButton * >();
+		QVERIFY(toggle && !toggle->isChecked());
+		toggle->click();
+		QVERIFY(toggle->isChecked());
+		for (auto *field : dialog.findChildren< QLineEdit * >()) {
+			if (field->isReadOnly()) {
+				QVERIFY(field->isVisible());
+				QCOMPARE(field->text(), digest);
+				toggle->click();
+				QVERIFY(!field->isVisible());
+				return;
+			}
+		}
+		QFAIL("Missing certificate fingerprint");
+	}
+
 	void profileGeometryMatchesChannels() {
 		QAction mute, deafen, settings;
 		ChannelSidebar channels(new QTreeView(), mute, deafen, settings, nullptr);

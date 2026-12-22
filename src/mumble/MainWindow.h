@@ -97,7 +97,7 @@ private:
 	void connectToSelection(const ConnectDialog &selection);
 	void updateSidebar();
 	void updateCompactLayout();
-	void editProfile(bool create = false, const LocalProfile *imported = nullptr);
+	bool readProfileBackup(QWidget *parent, LocalProfile &imported);
 	void importProfile();
 	void showProfileMenu(ChannelSidebar *bar);
 	void refreshProfile();
@@ -118,6 +118,7 @@ private:
 	std::unique_ptr< VideoPreview > m_videoPreview;
 #endif
 public:
+	void editProfile(bool create = false, const LocalProfile *imported = nullptr, bool firstRun = false);
 	UserModel *pmModel;
 	QMenu *qmUser;
 	QMenu *qmChannel;

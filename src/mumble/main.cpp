@@ -8,7 +8,7 @@
 #endif
 #include "AudioInput.h"
 #include "AudioOutput.h"
-#include "AudioWizard.h"
+#include "LocalProfiles.h"
 #include "Cert.h"
 #include "Database.h"
 #include "DeveloperConsole.h"
@@ -852,37 +852,30 @@ int main(int argc, char **argv) {
 
 	a.setQuitOnLastWindowClosed(false);
 
-	if (!Global::get().s.audioWizardShown) {
-		auto wizard = std::make_unique< AudioWizard >(Global::get().mw);
-		wizard->exec();
-
-		Global::get().s.audioWizardShown = true;
-	}
-
-	if (!CertWizard::validateCert(Global::get().s.kpCertificate)) {
-		QFile qf(qdCert.absoluteFilePath(QLatin1String("MumbleAutomaticCertificateBackup.p12")));
-		if (qf.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) {
-			Settings::KeyPair kp = CertWizard::importCert(qf.readAll());
-			qf.close();
-			if (CertWizard::validateCert(kp))
-				Global::get().s.kpCertificate = kp;
+	// Audio setup remains available from Settings. Keep first launch to a single profile screen.
+	auto &settings = Global::get().s;
+	settings.audioWizardShown = true;
+	if (!CertWizard::validateCert(settings.kpCertificate)) {
+		QFile backup(qdCert.absoluteFilePath(QLatin1String("MumbleAutomaticCertificateBackup.p12")));
+		if (backup.open(QIODevice::ReadOnly)) {
+			auto restored = CertWizard::importCert(backup.readAll());
+			if (CertWizard::validateCert(restored))
+				settings.kpCertificate = restored;
 		}
-		if (!CertWizard::validateCert(Global::get().s.kpCertificate)) {
-			CertWizard *cw = new CertWizard(Global::get().mw);
-			cw->exec();
-			delete cw;
-
-			if (!CertWizard::validateCert(Global::get().s.kpCertificate)) {
-				Global::get().s.kpCertificate = CertWizard::generateNewCert();
-				if (qf.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Unbuffered)) {
-					qf.write(CertWizard::exportCert(Global::get().s.kpCertificate));
-					qf.close();
-				}
+		if (!CertWizard::validateCert(settings.kpCertificate)) {
+			const auto profiles = LocalProfiles::get();
+			if (profiles.valid && !profiles.configured) {
+				Global::get().mw->editProfile(false, nullptr, true);
+			} else {
+				// Existing profiles may have their own certificates. Do not replace their profile store.
+				settings.kpCertificate = CertWizard::generateNewCert();
 			}
+			if (!CertWizard::validateCert(settings.kpCertificate))
+				Global::get().bQuit = true;
 		}
 	}
 
-	if (QDateTime::currentDateTime().daysTo(Global::get().s.kpCertificate.first.first().expiryDate()) < 14)
+	if (!Global::get().bQuit && QDateTime::currentDateTime().daysTo(settings.kpCertificate.first.first().expiryDate()) < 14)
 		Global::get().l->log(
 			Log::Warning,
 			CertWizard::tr("<b>Certificate Expiry:</b> Your certificate is about to expire. You need to renew it, "
@@ -909,7 +902,9 @@ int main(int argc, char **argv) {
 	Global::get().mw->msgBox(MainWindow::tr("Skipping version check in debug mode."));
 #endif // QT_NO_DEBUG
 
-	if (url.isValid()) {
+	if (Global::get().bQuit) {
+		// Closing setup cancels any pending connection, including mumble:// links.
+	} else if (url.isValid()) {
 		OpenURLEvent *oue = new OpenURLEvent(url);
 		qApp->postEvent(Global::get().mw, oue);
 #ifdef Q_OS_MACOS

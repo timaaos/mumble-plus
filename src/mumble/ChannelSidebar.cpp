@@ -142,9 +142,10 @@ bool ChannelSidebar::eventFilter(QObject *object, QEvent *event) {
 		emit editProfileRequested();
 		return true;
 	}
-	if (object == &m_panel && event->type() == QEvent::Paint && SkinColors::window.isValid()) {
+	if (object == &m_panel && event->type() == QEvent::Paint) {
 		QPainter painter(&m_panel);
-		painter.fillRect(m_panel.rect(), SkinColors::window);
+		painter.fillRect(m_panel.rect(), SkinColors::window.isValid() ? QBrush(SkinColors::window)
+																	 : window()->palette().window());
 		return true;
 	}
 	if (object == &m_edge && event->type() == QEvent::Paint) {
@@ -161,9 +162,12 @@ bool ChannelSidebar::eventFilter(QObject *object, QEvent *event) {
 		shape.moveTo(0, h);
 		shape.lineTo(0, 0);
 		shape.quadTo(0, CornerRadius, CornerRadius, CornerRadius);
-		const int shoulder = m_avatar.width();
-		shape.lineTo(shoulder, CornerRadius);
-		shape.cubicTo(shoulder + 19, CornerRadius, shoulder + 9, h - 2, shoulder + 31, h - 2);
+		const int shoulder = 8 + m_avatar.width() + 2;
+		constexpr int bend = 6;
+		shape.lineTo(shoulder - bend, CornerRadius);
+		shape.quadTo(shoulder, CornerRadius, shoulder, CornerRadius + bend);
+		shape.lineTo(shoulder, h - 2 - bend);
+		shape.quadTo(shoulder, h - 2, shoulder + bend, h - 2);
 		// The server details pane ends at this strip. Extend its background
 		// under the same shoulder that overlays the channel tree.
 		if (!m_viewport)

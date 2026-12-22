@@ -41,6 +41,8 @@ sudo apt -y install \
 	ninja-build \
 	pkg-config \
 	qt6-base-dev \
+	xvfb \
+	xauth \
 	qmake6 \
 	qt6-wayland \
 	libqt6sql6-sqlite \

@@ -10584,6 +10584,50 @@ Please contact your server administrator for further information.</source>
         <source>%1 / %2</source>
         <translation>%1 / %2</translation>
     </message>
+    <message>
+        <source>Welcome to MumblePlus</source>
+        <translation>Добро пожаловать в MumblePlus</translation>
+    </message>
+    <message>
+        <source>Choose a name other people will see on servers. You can change it later.</source>
+        <translation>Выберите имя, которое увидят другие участники. Его можно изменить позже.</translation>
+    </message>
+    <message>
+        <source>Choose avatar…</source>
+        <translation>Выбрать аватар…</translation>
+    </message>
+    <message>
+        <source>Create profile</source>
+        <translation>Создать профиль</translation>
+    </message>
+    <message>
+        <source>Import profile…</source>
+        <translation>Импорт профиля…</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Выйти</translation>
+    </message>
+    <message>
+        <source>Certificate</source>
+        <translation>Сертификат</translation>
+    </message>
+    <message>
+        <source>Mumble fingerprint (SHA-1)</source>
+        <translation>Отпечаток Mumble (SHA-1)</translation>
+    </message>
+    <message>
+        <source>Expires %1</source>
+        <translation>Действует до %1</translation>
+    </message>
+    <message>
+        <source>Copy fingerprint</source>
+        <translation>Скопировать отпечаток</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Скопировано</translation>
+    </message>
 </context>
 <context>
     <name>TitleBar</name>

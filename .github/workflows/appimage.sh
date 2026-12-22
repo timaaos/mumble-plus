@@ -42,8 +42,9 @@ fetch_tool linuxdeploy-plugin-qt "$qt_hash"
 export PATH="$work:$PATH"
 export APPIMAGE_EXTRACT_AND_RUN=1
 export QMAKE="$(command -v qmake6)"
-export OUTPUT="$build/MumblePlus-$ARCH.AppImage"
+export LDAI_OUTPUT="$build/MumblePlus-$ARCH.AppImage"
 "./linuxdeploy-$ARCH.AppImage" --appdir "$app" -d MumblePlus.desktop -i mumbleplus.png \
     --plugin qt --output appimage
-test -s "$OUTPUT"
-QT_QPA_PLATFORM=offscreen timeout 60 "$OUTPUT" --version
+test -s "$LDAI_OUTPUT"
+# Exercise the packaged X11 backend even on a headless runner.
+QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=xcb timeout 60 xvfb-run -a "$LDAI_OUTPUT" --version

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <QCoreApplication>
+#include <QDate>
 #include <QDialog>
 #include <QIcon>
 
@@ -20,13 +21,16 @@ class ProfileDialog : public QDialog {
 public:
 	static constexpr int Deleted = QDialog::Accepted + 1;
 	ProfileDialog(QWidget *parent, const QString &username, const QString &displayName, const QIcon &avatar,
-				  bool connected, bool html, unsigned int limit);
+				  bool connected, bool html, unsigned int limit, bool firstRun = false);
+	void setCertificateInfo(const QString &fingerprint, const QDate &expires);
+	void setUsername(const QString &name);
 	void setAvatar(const QIcon &avatar);
 	void setImportMode(const QString &existingName, bool existing);
 	void setDescription(const QString &text, bool formatted);
 	QString username() const;
 	QString comment() const;
 	bool descriptionChanged() const;
+	QPushButton *importBackup = nullptr;
 	QPushButton *changeAvatar;
 	QPushButton *removeAvatar;
 	QPushButton *deleteProfile;

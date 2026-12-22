@@ -1229,6 +1229,8 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		list->addWidget(qtwServers, 1);
 		auto *heading = new QLabel(tr("Servers"), this);
 		heading->setStyleSheet(QStringLiteral("font-size: 20px; font-weight: bold;"));
+		heading->setMinimumHeight(38);
+		heading->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
 		gridLayout->addWidget(heading, 1, 1);
 		qdbbButtonBox->removeButton(qpbAdd);
 		qpbAdd->setObjectName(QStringLiteral("addServer"));
@@ -1237,7 +1239,8 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		qpbAdd->setText(QStringLiteral("+  ") + qpbAdd->toolTip());
 		qpbEdit->setObjectName(QStringLiteral("editServer"));
 		qpbEdit->setText(tr("Edit"));
-		gridLayout->addWidget(qpbAdd, 1, 2);
+		qpbAdd->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+		gridLayout->addWidget(qpbAdd, 1, 2, Qt::AlignTrailing | Qt::AlignVCenter);
 		qpbAdd->setVisible(!Global::get().s.disableConnectDialogEditing);
 
 		m_details = new ServerDetails(this, list, qpbAdd);

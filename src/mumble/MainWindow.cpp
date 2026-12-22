@@ -4676,36 +4676,41 @@ void MainWindow::publishProfile() {
 	}
 }
 
-void MainWindow::importProfile() {
-	const QString path = QFileDialog::getOpenFileName(this, tr("Import profile"), {},
+bool MainWindow::readProfileBackup(QWidget *parent, LocalProfile &imported) {
+	const QString path = QFileDialog::getOpenFileName(parent, tr("Import profile"), {},
 		tr("Mumble profile or certificate (*.p12 *.pfx)"));
-	if (path.isEmpty()) return;
+	if (path.isEmpty()) return false;
 	QFile file(path);
 	if (!file.open(QIODevice::ReadOnly) || file.size() > ProfileArchive::MaxBytes) {
-		QMessageBox::warning(this, tr("Import profile"), tr("Choose a readable PKCS#12 file up to 2 MiB."));
-		return;
+		QMessageBox::warning(parent, tr("Import profile"), tr("Choose a readable PKCS#12 file up to 2 MiB."));
+		return false;
 	}
 	const auto bytes = file.read(ProfileArchive::MaxBytes + 1);
-	LocalProfile imported;
 	auto result = ProfileArchive::decode(bytes, {}, imported);
 	while (result == ProfileArchive::Result::Locked) {
 		bool ok = false;
-		const auto password = QInputDialog::getText(this, tr("Import profile"),
+		const auto password = QInputDialog::getText(parent, tr("Import profile"),
 			tr("Enter the backup password"), QLineEdit::Password, {}, &ok);
-		if (!ok) return;
+		if (!ok) return false;
 		result = ProfileArchive::decode(bytes, password, imported);
 		if (result == ProfileArchive::Result::Locked
-			&& QMessageBox::warning(this, tr("Import profile"), tr("Incorrect password or unsupported certificate."),
-				QMessageBox::Retry | QMessageBox::Cancel) != QMessageBox::Retry) return;
+			&& QMessageBox::warning(parent, tr("Import profile"), tr("Incorrect password or unsupported certificate."),
+				QMessageBox::Retry | QMessageBox::Cancel) != QMessageBox::Retry) return false;
 	}
 	if (result == ProfileArchive::Result::Invalid) {
-		QMessageBox::warning(this, tr("Import profile"), tr("Invalid or unsupported profile backup."));
-		return;
+		QMessageBox::warning(parent, tr("Import profile"), tr("Invalid or unsupported profile backup."));
+		return false;
 	}
-	editProfile(true, &imported);
+	return true;
 }
 
-void MainWindow::editProfile(bool create, const LocalProfile *imported) {
+void MainWindow::importProfile() {
+	LocalProfile imported;
+	if (readProfileBackup(this, imported))
+		editProfile(true, &imported);
+}
+
+void MainWindow::editProfile(bool create, const LocalProfile *imported, bool firstRun) {
 	auto profiles = LocalProfiles::get();
 	if (!profiles.valid)
 		return;
@@ -4726,7 +4731,7 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported) {
 		}
 	}
 	ProfileDialog dialog(this, draft.name, draft.name.isEmpty() ? tr("Your profile") : draft.name, localAvatar(draft),
-						 true, false, 5000);
+						 true, false, 5000, firstRun);
 	if (imported) {
 		dialog.setWindowTitle(tr("Import profile"));
 		dialog.setImportMode(create ? QString() : profiles.entries.at(target).name, !create);
@@ -4734,8 +4739,28 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported) {
 		dialog.setWindowTitle(tr("Create profile"));
 	}
 	dialog.setDescription(draft.bio, false);
+	if (!firstRun && !draft.certificate.first.isEmpty()) {
+		const auto &cert = draft.certificate.first.first();
+		// Match Murmur's user hash, including lowercase hexadecimal encoding.
+		dialog.setCertificateInfo(QString::fromLatin1(cert.digest(QCryptographicHash::Sha1).toHex()),
+								  cert.expiryDate().toLocalTime().date());
+	}
 	auto *removeAvatar = dialog.removeAvatar;
 	removeAvatar->setVisible(!draft.avatar.isEmpty());
+	if (firstRun) {
+		connect(dialog.importBackup, &QPushButton::clicked, &dialog, [&]() {
+			LocalProfile backup;
+			if (!readProfileBackup(&dialog, backup))
+				return;
+			draft = backup;
+			draft.id.clear();
+			dialog.setUsername(draft.name);
+			dialog.setAvatar(localAvatar(draft));
+			dialog.setDescription(draft.bio, false);
+			removeAvatar->setVisible(!draft.avatar.isEmpty());
+			dialog.setImportMode({}, false);
+		});
+	}
 	connect(removeAvatar, &QPushButton::clicked, &dialog, [&]() {
 		draft.avatar.clear();
 		dialog.setAvatar(localAvatar(draft));
@@ -4778,6 +4803,21 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported) {
 		return;
 	draft.name = dialog.username();
 	draft.bio  = dialog.comment();
+	if (firstRun) {
+		if (!CertWizard::validateCert(draft.certificate))
+			draft.certificate = CertWizard::generateNewCert();
+		if (!CertWizard::validateCert(draft.certificate)) {
+			QMessageBox::warning(this, tr("Profiles"), tr("Could not create a profile certificate."));
+			return;
+		}
+		// The first profile owns the settings certificate. Never add a second, unnamed identity.
+		profiles.entries[target] = draft;
+		if (saveProfiles(profiles)) {
+			Global::get().s.kpCertificate = draft.certificate;
+			Global::get().s.save();
+		}
+		return;
+	}
 	if (create) {
 		draft.id          = QUuid::createUuid().toString(QUuid::WithoutBraces);
 		if (!imported) draft.certificate = CertWizard::generateNewCert();

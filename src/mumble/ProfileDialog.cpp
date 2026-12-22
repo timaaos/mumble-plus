@@ -6,22 +6,35 @@
 #include "ProfileDialog.h"
 #include "SkinColors.h"
 
+#include <QApplication>
 #include <QBuffer>
+#include <QClipboard>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QString &displayName, const QIcon &avatar,
-							 bool connected, bool html, unsigned int limit)
+							 bool connected, bool html, unsigned int limit, bool firstRun)
 	: QDialog(parent), m_html(html), m_limit(limit) {
-	setWindowTitle(tr("Edit profile"));
+	setWindowTitle(firstRun ? tr("Welcome to MumblePlus") : tr("Edit profile"));
 	setMinimumWidth(360);
 	auto *layout = new QVBoxLayout(this);
 	layout->setContentsMargins(20, 20, 20, 16);
 	layout->setSpacing(8);
+	if (firstRun) {
+		auto *welcome = new QLabel(tr("Welcome to MumblePlus"), this);
+		welcome->setStyleSheet(QStringLiteral("font-size: 22px; font-weight: bold;"));
+		layout->addWidget(welcome);
+		auto *intro = new QLabel(tr("Choose a name other people will see on servers. You can change it later."), this);
+		intro->setWordWrap(true);
+		layout->addWidget(intro);
+		layout->addSpacing(8);
+	}
 	auto *header = new QHBoxLayout();
 	header->setSpacing(16);
 	m_picture = new QLabel(this);
@@ -35,7 +48,7 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	title->setStyleSheet(QStringLiteral("font-size: 22px; font-weight: bold;"));
 	identity->addWidget(title);
-	changeAvatar = new QPushButton(tr("Change…"), this);
+	changeAvatar = new QPushButton(firstRun ? tr("Choose avatar…") : tr("Change…"), this);
 	changeAvatar->setAccessibleName(tr("Change avatar"));
 	changeAvatar->setToolTip(tr("Change avatar"));
 	changeAvatar->setAutoDefault(false);
@@ -73,6 +86,7 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	auto *note = new QLabel(tr("Name changes apply on your next connection."), this);
 	note->setWordWrap(true);
 	layout->addWidget(note);
+	note->setVisible(!firstRun);
 	layout->addSpacing(8);
 	m_about = new QPlainTextEdit(this);
 	m_about->setMinimumHeight(66);
@@ -81,7 +95,8 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	m_about->setEnabled(false);
 	m_about->setPlaceholderText(connected ? tr("Loading your description…") : tr("Connect to edit your profile."));
 	auto *row = new QHBoxLayout();
-	row->addWidget(label(tr("About me"), m_about));
+	auto *aboutLabel = label(tr("About me"), m_about);
+	row->addWidget(aboutLabel);
 	row->addStretch();
 	m_count = new QLabel(this);
 	row->addWidget(m_count);
@@ -108,11 +123,75 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	connect(m_name, &QLineEdit::textChanged, this, &ProfileDialog::validate);
 	connect(m_about, &QPlainTextEdit::textChanged, this, &ProfileDialog::validate);
 	validate();
-	resize(490, 510);
+	if (firstRun) {
+		aboutLabel->hide();
+		m_count->hide();
+		m_about->hide();
+		m_hint->hide();
+		m_name->setFocus();
+		m_name->setClearButtonEnabled(true);
+		auto *submit = m_buttons->button(QDialogButtonBox::Save);
+		submit->setText(tr("Create profile"));
+		submit->setDefault(true);
+		m_buttons->button(QDialogButtonBox::Cancel)->setText(tr("Quit"));
+		importBackup = new QPushButton(tr("Import profile…"), this);
+		importBackup->setAutoDefault(false);
+		identity->addWidget(importBackup, 0, Qt::AlignLeading);
+		resize(490, minimumSizeHint().height());
+	} else {
+		resize(490, 510);
+	}
+}
+
+void ProfileDialog::setCertificateInfo(const QString &fingerprint, const QDate &expires) {
+	auto *box = static_cast< QVBoxLayout * >(layout());
+	auto *toggle = new QToolButton(this);
+	toggle->setText(tr("Certificate"));
+	toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	toggle->setArrowType(Qt::RightArrow);
+	toggle->setAutoRaise(true);
+	toggle->setCheckable(true);
+	auto *details = new QWidget(this);
+	auto *fields = new QVBoxLayout(details);
+	fields->setContentsMargins(0, 0, 0, 0);
+	fields->addWidget(new QLabel(tr("Mumble fingerprint (SHA-1)"), details));
+	auto *value = new QLineEdit(fingerprint, details);
+	value->setReadOnly(true);
+	value->setAccessibleName(tr("Mumble fingerprint (SHA-1)"));
+	value->setCursorPosition(0);
+	fields->addWidget(value);
+	auto *actions = new QHBoxLayout();
+	actions->addWidget(new QLabel(tr("Expires %1").arg(locale().toString(expires, QLocale::ShortFormat)), details));
+	actions->addStretch();
+	auto *copy = new QPushButton(tr("Copy fingerprint"), details);
+	copy->setAutoDefault(false);
+	actions->addWidget(copy);
+	fields->addLayout(actions);
+	connect(copy, &QPushButton::clicked, this, [fingerprint, copy]() {
+		QApplication::clipboard()->setText(fingerprint);
+		copy->setText(tr("Copied"));
+	});
+	details->hide();
+	connect(toggle, &QToolButton::toggled, details, [toggle, details](bool expanded) {
+		toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+		details->setVisible(expanded);
+	});
+	box->insertWidget(box->count() - 1, toggle, 0, Qt::AlignLeading);
+	box->insertWidget(box->count() - 1, details);
+}
+
+void ProfileDialog::setUsername(const QString &name) {
+	m_name->setText(name);
+	m_name->setFocus();
 }
 
 void ProfileDialog::setImportMode(const QString &existingName, bool existing) {
 	m_buttons->button(QDialogButtonBox::Save)->setText(existing ? tr("Update profile") : tr("Import"));
+	if (importBackup) {
+		m_about->setVisible(!m_original.isEmpty());
+		m_hint->show();
+		changeAvatar->setText(tr("Change…"));
+	}
 	if (existing) {
 		auto *notice = new QLabel(tr("This will update the existing profile for %1.").arg(existingName), this);
 		notice->setTextFormat(Qt::PlainText);

@@ -133,12 +133,17 @@ bool Themes::applyConfigured() {
 	}
 
 	QStringList skinPaths;
-	skinPaths << qssFile.path();
+	// Qt accepts both :themes/ and :/themes/ resource paths. SkinColors
+	// uses the canonical prefix to resolve the default theme's lowercase groups.
+	QString themePath = qssFile.path();
+	if (themePath.startsWith(QLatin1String(":themes/")))
+		themePath.insert(1, QLatin1Char('/'));
+	skinPaths << themePath;
 	skinPaths << QLatin1String(":/themes/Default"); // Some skins might want to fall-back on our built-in resources
 
 	QString themeQss = QString::fromUtf8(file.readAll());
 	// Use the panel fill to separate sections while retaining focus and input borders.
-	if (qssFile.absoluteFilePath().startsWith(QLatin1String(":/themes/"))) {
+	if (themePath.startsWith(QLatin1String(":/themes/"))) {
 		themeQss += QStringLiteral(
 			"\nQGroupBox, QListView, QTreeView, QTabWidget::pane, QTabBar::tab { border-color: transparent; }"
 			"QTreeView::item:selected, QTreeView::item:selected:active { border-color: transparent; }");
