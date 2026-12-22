@@ -18,6 +18,7 @@
 #include "Meta.h"
 #include "MumbleConstants.h"
 #include "MumbleProtocol.h"
+#include "MumbleUDP.pb.h"
 #include "PBKDF2.h"
 #include "ProtoUtils.h"
 #include "QtUtils.h"
@@ -1021,6 +1022,10 @@ void Server::run() {
 					}
 				}
 				len -= 4;
+				if (len > 0 && buffer[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+					relayVideoFragment(*u, buffer, len);
+					continue;
+				}
 
 				if (m_udpDecoder.decode(std::span< Mumble::Protocol::byte >(buffer, static_cast< std::size_t >(len)))) {
 					switch (m_udpDecoder.getMessageType()) {
@@ -1091,6 +1096,38 @@ bool Server::checkDecrypt(ServerUser *u, const unsigned char *encrypt, unsigned 
 		}
 	}
 	return false;
+}
+
+void Server::relayVideoFragment(ServerUser &source, const unsigned char *data, int size) {
+	// Called with the existing voice thread read lock. Never tunnel video implicitly.
+	if (source.sState != ServerUser::Authenticated || !source.videoControl || !source.cChannel
+		|| source.bMute || source.bSuppress || size < 2 || source.m_videoIngressBucket.ratelimit(size))
+		return;
+
+	MumbleUDP::VideoFragment fragment;
+	if (!fragment.ParseFromArray(data + 1, size - 1) || !fragment.stream_id()
+		|| !fragment.fragment_count() || fragment.fragment_count() > 256
+		|| fragment.fragment_index() >= fragment.fragment_count()
+		|| fragment.payload().empty() || fragment.payload().size() > 960
+		|| (fragment.fragment_index() + 1 < fragment.fragment_count() && fragment.payload().size() != 960))
+		return;
+
+	QMutexLocker lock(&m_videoStreamsMutex);
+	const auto *stream = m_videoStreams.find(fragment.stream_id());
+	if (!stream || stream->owner != source.uiSession || stream->channel != source.cChannel->iId)
+		return;
+
+	QByteArray cache;
+	for (auto session : stream->viewers) {
+		auto *viewer = qhUsers.value(session);
+		if (!viewer || viewer->sState != ServerUser::Authenticated || !viewer->videoControl
+			|| viewer->cChannel != source.cChannel || viewer->aiUdpFlag.loadRelaxed() != 1
+			|| viewer->sUdpSocket == INVALID_SOCKET)
+			continue;
+		if (m_videoEgressBucket.ratelimit(size))
+			break;
+		sendMessage(*viewer, data, size, cache, true);
+	}
 }
 
 void Server::sendMessage(ServerUser &u, const unsigned char *data, int len, QByteArray &cache, bool force) {
@@ -1700,6 +1737,7 @@ void Server::connectionClosed(QAbstractSocket::SocketError err, const QString &r
 	}
 
 	if (u->was_authenticated) {
+		revokeVideo(u);
 		if (m_channelListenerManager.isListeningToAny(u->uiSession)) {
 			for (unsigned int channelID : m_channelListenerManager.getListenedChannelsForUser(u->uiSession)) {
 				// Remove the client from the list on the server
@@ -2145,6 +2183,7 @@ void Server::userEnterChannel(User *p, Channel *c, MumbleProto::UserState &mpus)
 		return;
 
 	Channel *old = p->cChannel;
+	revokeVideo(static_cast< ServerUser * >(p));
 
 	{
 		QWriteLocker wl(&qrwlVoiceThread);
@@ -2177,6 +2216,7 @@ void Server::userEnterChannel(User *p, Channel *c, MumbleProto::UserState &mpus)
 		QCoreApplication::instance()->postEvent(this, new ExecEvent(std::bind(func_ptr, this, old->iId)));
 	}
 
+	sendVideoCatalog(static_cast< ServerUser * >(p));
 	sendClientPermission(static_cast< ServerUser * >(p), c);
 	if (c->cParent)
 		sendClientPermission(static_cast< ServerUser * >(p), c->cParent);

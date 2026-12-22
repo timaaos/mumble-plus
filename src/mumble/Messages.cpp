@@ -130,6 +130,11 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 		return;
 	}
 	Global::get().uiSession = msg.session();
+#ifdef USE_VIDEO_CODEC
+	m_serverVideo = msg.video_protocol_revision() == 1;
+	if (m_videoStreamsMenu)
+		m_videoStreamsMenu->menuAction()->setVisible(m_serverVideo);
+#endif
 	m_serverDescription.clear();
 	if (msg.has_server_description() && msg.server_description().size() <= 4096) {
 		m_serverDescription = u8(msg.server_description());
@@ -1322,6 +1327,41 @@ void MainWindow::msgSuggestConfig(const MumbleProto::SuggestConfig &msg) {
 		else
 			Global::get().l->log(Log::Warning, tr("The server requests Push-to-Talk be disabled."));
 	}
+}
+
+void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
+#ifdef USE_VIDEO_CODEC
+	if (!m_serverVideo || !m_videoStreamsMenu)
+		return;
+	using Control = MumbleProto::VideoControl;
+	if (msg.operation() == Control::RESET) {
+		m_videoStreamsMenu->clear();
+		return;
+	}
+	if (!msg.has_stream_id() || !msg.stream_id())
+		return;
+	for (auto *action : m_videoStreamsMenu->actions()) {
+		if (action->data().toUInt() == msg.stream_id()) {
+			if (msg.operation() == Control::STOP)
+				action->deleteLater();
+			return;
+		}
+	}
+	if (msg.operation() != Control::ANNOUNCE || !msg.has_source() || !msg.has_owner_session()
+		|| msg.owner_session() == Global::get().uiSession || m_videoStreamsMenu->actions().size() >= 128)
+		return;
+	const auto *owner = ClientUser::get(msg.owner_session());
+	if (!owner)
+		return;
+	const auto name = owner->qsName;
+	const auto source = msg.source() == Control::CAMERA ? tr("Camera") : tr("Screen");
+	auto *action = m_videoStreamsMenu->addAction(tr("%1 · %2").arg(name, source));
+	action->setData(msg.stream_id());
+	// Until the media path is available, show the catalog without subscribing.
+	action->setEnabled(false);
+#else
+	Q_UNUSED(msg);
+#endif
 }
 
 void MainWindow::msgPluginDataTransmission(const MumbleProto::PluginDataTransmission &msg) {

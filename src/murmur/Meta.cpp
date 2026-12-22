@@ -337,6 +337,7 @@ void MetaParams::read(QString fname) {
 	qsWelcomeText              = typeCheckedFromSettings("welcometext", qsWelcomeText);
 	qsWelcomeTextFile          = typeCheckedFromSettings("welcometextfile", qsWelcomeTextFile);
 
+	experimentalVideo = typeCheckedFromSettings("experimentalvideo", false);
 	serverDescription = typeCheckedFromSettings("serverdescription", QString()).trimmed().toUtf8();
 	if (serverDescription.size() > 4096) {
 		qWarning("Ignoring serverdescription. Expected at most 4096 UTF-8 bytes.");

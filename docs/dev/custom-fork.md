@@ -7,6 +7,8 @@ video to other users is not implemented yet.
 
 ## Video preview
 
+See the [video integration plan](video-integration.md) for the proposed multi-stream client and server work.
+
 The `linux-dev` preset enables `-Dvideo=ON`, requiring Qt 6.6 or newer with the
 Multimedia and MultimediaWidgets modules. The Nix shell includes them. Other
 builds can opt in with the same CMake option; voice-only builds do not need these
@@ -184,6 +186,70 @@ points to official Mumble; selectively merge or cherry-pick its fixes into the
 fork. No pull request to the upstream project is required. The earlier `custom`
 branch is unused. Do not infer video support from Mumble's version number or
 release name.
+
+## Install the NixOS client
+
+### From GitHub
+
+With flakes enabled, run the development branch directly or install it in
+your user profile. Nix fetches the three required submodules at pinned
+revisions when the source archive omits them.
+
+```sh
+nix run github:timaaos/mumble-plus/feature/video
+nix profile add github:timaaos/mumble-plus/feature/video
+```
+
+For a flake-based NixOS configuration, add this input to your flake.
+
+```nix
+inputs.mumble-plus.url = "github:timaaos/mumble-plus/feature/video";
+```
+
+Expose your flake inputs to your NixOS module through
+`specialArgs = { inherit inputs; };` in `nixosSystem`. In the module,
+include `inputs` in the function arguments and add the package.
+
+```nix
+environment.systemPackages = [
+  inputs.mumble-plus.packages.${pkgs.stdenv.hostPlatform.system}.default
+];
+```
+
+Run `nix flake update mumble-plus` in your system flake when you want a newer
+revision. Rebuild with your usual `nixos-rebuild switch` command.
+
+### From a local checkout
+
+From a checkout with submodules, build and try the Qt 6 client using your
+configured nixpkgs channel. The initial build is independent of the development
+build in `build/linux-dev`.
+
+```sh
+git submodule update --init --recursive
+nix-build
+./result/bin/mumble-plus
+```
+
+To keep this build in your user profile, run `nix profile add "$(readlink -f result)"`.
+Launch **MumblePlus** from the desktop menu or run `mumble-plus`. The package
+includes local video previews, PipeWire, PulseAudio and ALSA support. It uses
+the nixpkgs RNNoise and SpeexDSP libraries. This package builds only the client.
+
+For a system-wide installation using a non-flake NixOS configuration, add
+the following package to your existing list, adjusting the checkout path.
+
+```nix
+environment.systemPackages = [
+  (import /media/add/prog/mumble/source { inherit pkgs; })
+];
+```
+
+Rebuild your system with `sudo nixos-rebuild switch` after changing the
+configuration or updating the checkout. The launcher and binary have their
+own names. The client uses the same settings, certificates and database paths
+as Mumble, so close Mumble before running MumblePlus and back up your profile
+before switching.
 
 ## Linux development baseline
 

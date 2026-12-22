@@ -565,6 +565,13 @@ void MainWindow::setupGui() {
 	});
 	QMenu *videoMenu = menubar->addMenu(tr("&Video"));
 	menubar->insertMenu(qmConfig->menuAction(), videoMenu);
+	m_videoStreamsMenu = videoMenu->addMenu(tr("Channel streams"));
+	m_videoStreamsMenu->menuAction()->setVisible(false);
+	connect(this, &MainWindow::disconnectedFromServer, this, [this]() {
+		m_serverVideo = false;
+		m_videoStreamsMenu->clear();
+		m_videoStreamsMenu->menuAction()->setVisible(false);
+	});
 	videoMenu->addAction(tr("Preview screen…"), this, [this]() {
 		if (m_compact) {
 			m_contentTabs->setCurrentIndex(1);
@@ -585,6 +592,13 @@ void MainWindow::setupGui() {
 			m_divider->expand();
 		}
 		m_videoPreview->previewCamera();
+	});
+	videoMenu->addAction(tr("Preview video grid…"), this, [this]() {
+		if (m_compact) {
+			m_contentTabs->setCurrentIndex(1);
+			m_divider->expand();
+		}
+		m_videoPreview->showGridDemo();
 	});
 	videoMenu->addSeparator();
 	videoMenu->addAction(tr("Stop preview"), m_videoPreview.get(), &VideoPreview::stop);

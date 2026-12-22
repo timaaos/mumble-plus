@@ -121,6 +121,7 @@ protected:
 public:
 	enum State { Rejected, Connected, Authenticating, Authenticated };
 	std::atomic< State > sState;
+	std::atomic_bool videoControl{ false };
 	std::atomic< bool > was_authenticated = false;
 	ClientType m_clientType;
 	operator QString() const;
@@ -159,6 +160,8 @@ public:
 
 	LeakyBucket leakyBucket;
 	LeakyBucket m_pluginMessageBucket;
+	LeakyBucket m_videoControlBucket{ 10, 20 };
+	LeakyBucket m_videoIngressBucket{ 400000, 32000 };
 
 	int iLastPermissionCheck;
 	QMap< int, unsigned int > qmPermissionSent;

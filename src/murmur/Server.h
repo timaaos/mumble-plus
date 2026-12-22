@@ -6,6 +6,7 @@
 #ifndef MUMBLE_MURMUR_SERVER_H_
 #define MUMBLE_MURMUR_SERVER_H_
 
+#include "VideoStreams.h"
 #include <QtCore/QtGlobal>
 
 #ifdef Q_OS_WIN
@@ -507,6 +508,14 @@ public:
 	bool isChannelFull(Channel *c, ServerUser *u = 0);
 
 	// Implementation in Messages.cpp
+	QMutex m_videoStreamsMutex;
+	VideoStreams m_videoStreams;
+	LeakyBucket m_videoEgressBucket{ 4000000, 160000 };
+	void relayVideoFragment(ServerUser &source, const unsigned char *data, int size);
+	void revokeVideo(ServerUser *user);
+	void sendVideoCatalog(ServerUser *user);
+	void notifyVideoChannel(Channel *channel, const MumbleProto::VideoControl &message);
+
 #define PROCESS_MUMBLE_TCP_MESSAGE(name, value) void msg##name(ServerUser *, MumbleProto::name &);
 	MUMBLE_ALL_TCP_MESSAGES
 #undef PROCESS_MUMBLE_TCP_MESSAGE

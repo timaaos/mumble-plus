@@ -83,3 +83,14 @@ message Ping {
 	// The maximum bandwidth each user is allowed to use for sending audio to the server
 	uint32 max_bandwidth_per_user = 6;
 }
+
+// Encoded fragment for an authorized stream. Murmur assigns stream IDs and
+// registers the codec and source in the reliable control channel.
+message VideoFragment {
+	uint32 stream_id = 1;
+	uint64 frame_number = 2;
+	uint32 fragment_index = 3;
+	uint32 fragment_count = 4;
+	bool keyframe = 5;
+	bytes payload = 6;
+}

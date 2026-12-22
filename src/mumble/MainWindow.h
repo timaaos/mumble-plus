@@ -116,6 +116,8 @@ private:
 	QLabel *m_videoHint = nullptr;
 	std::unique_ptr< QSplitter > m_videoSplitter;
 	std::unique_ptr< VideoPreview > m_videoPreview;
+	QMenu *m_videoStreamsMenu = nullptr;
+	bool m_serverVideo = false;
 #endif
 public:
 	void editProfile(bool create = false, const LocalProfile *imported = nullptr, bool firstRun = false);

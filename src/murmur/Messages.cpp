@@ -575,6 +575,9 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 	// Send synchronisation packet
 	MumbleProto::ServerSync mpss;
 	mpss.set_session(uSource->uiSession);
+	uSource->videoControl = Meta::mp->experimentalVideo && msg.video_protocol_revision() == 1;
+	if (uSource->videoControl)
+		mpss.set_video_protocol_revision(1);
 	if (msg.request_server_description() && !Meta::mp->serverDescription.isEmpty()) {
 		mpss.set_server_description(Meta::mp->serverDescription.toStdString());
 	}
@@ -594,6 +597,7 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 	}
 
 	sendMessage(uSource, mpss);
+	sendVideoCatalog(uSource);
 
 	// Transmit user's listeners - this has to be done AFTER the server-sync message has been sent to uSource as the
 	// client may require its own session ID for processing the listeners properly.
@@ -2644,6 +2648,116 @@ void Server::msgPluginDataTransmission(ServerUser *uSource, MumbleProto::PluginD
 }
 
 #undef RATELIMIT
+void Server::notifyVideoChannel(Channel *channel, const MumbleProto::VideoControl &message) {
+	for (auto *connection : qhUsers) {
+		auto *user = static_cast< ServerUser * >(connection);
+		if (user->sState == ServerUser::Authenticated && user->videoControl && user->cChannel == channel)
+			sendMessage(user, message);
+	}
+}
+
+void Server::sendVideoCatalog(ServerUser *user) {
+	if (!user->videoControl || !user->cChannel)
+		return;
+	using Control = MumbleProto::VideoControl;
+	Control reset;
+	reset.set_operation(Control::RESET);
+	sendMessage(user, reset);
+	QList< Control > entries;
+	{
+		QMutexLocker lock(&m_videoStreamsMutex);
+		m_videoStreams.visitChannel(user->cChannel->iId, [&entries](std::uint32_t id, const VideoStreams::Stream &stream) {
+		Control entry;
+		entry.set_operation(Control::ANNOUNCE);
+		entry.set_stream_id(id);
+		entry.set_owner_session(stream.owner);
+		entry.set_source(stream.source == VideoStreams::Source::Camera ? Control::CAMERA : Control::DISPLAY);
+		entry.set_width(stream.width);
+		entry.set_height(stream.height);
+			entries.append(entry);
+		});
+	}
+	for (const auto &entry : entries)
+		sendMessage(user, entry);
+}
+
+void Server::revokeVideo(ServerUser *user) {
+	if (!user->videoControl)
+		return;
+	const auto revoked = [this, user]() {
+		QMutexLocker lock(&m_videoStreamsMutex);
+		return m_videoStreams.revoke(user->uiSession);
+	}();
+	for (auto id : revoked) {
+		MumbleProto::VideoControl stopped;
+		stopped.set_operation(MumbleProto::VideoControl::STOP);
+		stopped.set_stream_id(id);
+		notifyVideoChannel(user->cChannel, stopped);
+	}
+}
+
+void Server::msgVideoControl(ServerUser *uSource, MumbleProto::VideoControl &msg) {
+	MSG_SETUP_NO_UNIDLE(ServerUser::Authenticated);
+	auto *channel = uSource->cChannel;
+	if (!uSource->videoControl || !channel || uSource->m_videoControlBucket.ratelimit(1))
+		return;
+
+	using Control = MumbleProto::VideoControl;
+	switch (msg.operation()) {
+		case Control::PUBLISH: {
+			if (!msg.has_source() || !msg.has_request_id() || uSource->bSuppress || uSource->bMute
+				|| !hasPermission(uSource, channel, ChanACL::Speak))
+				return;
+			const auto source = msg.source() == Control::CAMERA ? VideoStreams::Source::Camera
+															  : VideoStreams::Source::Display;
+			const auto id = [&]() {
+				QMutexLocker lock(&m_videoStreamsMutex);
+				return m_videoStreams.publish(uSource->uiSession, channel->iId, source, msg.width(), msg.height());
+			}();
+			if (id) {
+				msg.set_operation(Control::ANNOUNCE);
+				msg.set_owner_session(uSource->uiSession);
+				msg.set_stream_id(*id);
+				sendMessage(uSource, msg);
+				msg.clear_request_id();
+				for (auto *connection : qhUsers) {
+					auto *viewer = static_cast< ServerUser * >(connection);
+					if (viewer != uSource && viewer->videoControl && viewer->sState == ServerUser::Authenticated
+						&& viewer->cChannel == channel)
+						sendMessage(viewer, msg);
+				}
+			}
+			break;
+		}
+		case Control::SUBSCRIBE: {
+			QMutexLocker lock(&m_videoStreamsMutex);
+			m_videoStreams.subscribe(msg.stream_id(), uSource->uiSession, channel->iId);
+			break;
+		}
+		case Control::UNSUBSCRIBE: {
+			QMutexLocker lock(&m_videoStreamsMutex);
+			m_videoStreams.unsubscribe(msg.stream_id(), uSource->uiSession);
+			break;
+		}
+		case Control::STOP: {
+			const bool stoppedStream = [&]() {
+				QMutexLocker lock(&m_videoStreamsMutex);
+				return m_videoStreams.stop(msg.stream_id(), uSource->uiSession);
+			}();
+			if (stoppedStream) {
+				Control stopped;
+				stopped.set_operation(Control::STOP);
+				stopped.set_stream_id(msg.stream_id());
+				notifyVideoChannel(channel, stopped);
+			}
+			break;
+		}
+		case Control::RESET:
+		case Control::ANNOUNCE:
+			break;
+	}
+}
+
 #undef MSG_SETUP
 #undef MSG_SETUP_NO_UNIDLE
 #undef VICTIM_SETUP

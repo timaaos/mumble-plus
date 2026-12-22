@@ -48,7 +48,8 @@
 	PROCESS_MUMBLE_TCP_MESSAGE(RequestBlob, 23)         \
 	PROCESS_MUMBLE_TCP_MESSAGE(ServerConfig, 24)        \
 	PROCESS_MUMBLE_TCP_MESSAGE(SuggestConfig, 25)       \
-	PROCESS_MUMBLE_TCP_MESSAGE(PluginDataTransmission, 26)
+	PROCESS_MUMBLE_TCP_MESSAGE(PluginDataTransmission, 26) \
+	PROCESS_MUMBLE_TCP_MESSAGE(VideoControl, 127)
 
 /**
  * "X-macro" for all Mumble Protobuf UDP messages types.
@@ -66,6 +67,8 @@ namespace Protocol {
 
 	// The maximum allowed size in bytes of UDP packets (according to the Mumble protocol)
 	constexpr std::size_t MAX_UDP_PACKET_SIZE = 1024;
+	// Fork packet prefix, interpreted only after authenticating the datagram and negotiating video.
+	constexpr byte VIDEO_FRAGMENT_PREFIX = 127;
 
 #define PROCESS_MUMBLE_TCP_MESSAGE(name, value) name = value,
 	/**

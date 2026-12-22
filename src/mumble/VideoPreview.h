@@ -7,7 +7,9 @@
 #define MUMBLE_MUMBLE_VIDEOPREVIEW_H_
 
 #include <QCamera>
+#include <QGridLayout>
 #include <QLabel>
+#include <QList>
 #include <QMediaCaptureSession>
 #include <QScreenCapture>
 #include <QToolBar>
@@ -18,6 +20,8 @@
 
 #include <cstdint>
 
+class QPushButton;
+
 class VideoPreview : public QWidget {
 	Q_OBJECT
 public:
@@ -26,6 +30,7 @@ public:
 	void previewScreen();
 	void previewWindow();
 	void previewCamera();
+	void showGridDemo();
 	void stop();
 
 signals:
@@ -35,15 +40,27 @@ protected:
 	void hideEvent(QHideEvent *event) override;
 
 private:
+	void layoutTiles(QPushButton *focused);
 	void beginPreview(const QString &source);
 	void showError(const QString &message);
+	void stopCamera();
+	void stopDisplay();
 
 	QMediaCaptureSession m_session;
+	QMediaCaptureSession m_cameraSession;
 	QScreenCapture m_screen;
 	QWindowCapture m_window;
 	QCamera m_camera;
+	QWidget m_sources;
+	QHBoxLayout m_sourceLayout;
 	QVideoWidget m_video;
+	QVideoWidget m_cameraVideo;
+	QLabel m_cameraStatus;
 	QLabel m_status;
+	QWidget m_grid;
+	QGridLayout m_gridLayout;
+	QList< QPushButton * > m_tiles;
+	QPushButton *m_focused = nullptr;
 	QToolBar m_toolbar;
 	QVBoxLayout m_layout;
 	std::uint64_t m_generation = 0;

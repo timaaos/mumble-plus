@@ -41,6 +41,7 @@ sudo apt -y install \
 	ninja-build \
 	pkg-config \
 	qt6-base-dev \
+	weston \
 	xvfb \
 	xauth \
 	qmake6 \

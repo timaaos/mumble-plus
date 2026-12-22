@@ -2,7 +2,8 @@
 # Package the existing native Linux build. Run from the repository root.
 set -euo pipefail
 
-export ARCH="$(uname -m)"
+ARCH="$(uname -m)"
+export ARCH
 case "$ARCH" in
     x86_64)
         deploy_hash=36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1
@@ -41,10 +42,44 @@ fetch_tool linuxdeploy "$deploy_hash"
 fetch_tool linuxdeploy-plugin-qt "$qt_hash"
 export PATH="$work:$PATH"
 export APPIMAGE_EXTRACT_AND_RUN=1
-export QMAKE="$(command -v qmake6)"
+QMAKE="$(command -v qmake6)"
+export QMAKE
+# linuxdeploy-plugin-qt defaults to XCB. Include the Wayland platform
+# plugins from this Qt build and the matching shell/graphics integrations.
+qt_plugins=$("$QMAKE" -query QT_INSTALL_PLUGINS)
+wayland_plugins=()
+for plugin in "$qt_plugins"/platforms/libqwayland*.so; do
+    if [[ -f "$plugin" ]]; then
+        wayland_plugins+=("${plugin##*/}")
+    fi
+done
+if (( ${#wayland_plugins[@]} == 0 )); then
+    echo "No Qt Wayland platform plugin in $qt_plugins/platforms" >&2
+    exit 1
+fi
+EXTRA_PLATFORM_PLUGINS=$(IFS=';'; echo "${wayland_plugins[*]}")
+export EXTRA_PLATFORM_PLUGINS
+export EXTRA_QT_MODULES=waylandcompositor
 export LDAI_OUTPUT="$build/MumblePlus-$ARCH.AppImage"
 "./linuxdeploy-$ARCH.AppImage" --appdir "$app" -d MumblePlus.desktop -i mumbleplus.png \
     --plugin qt --output appimage
 test -s "$LDAI_OUTPUT"
 # Exercise the packaged X11 backend even on a headless runner.
 QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=xcb timeout 60 xvfb-run -a "$LDAI_OUTPUT" --version
+
+# Test native Wayland independently of Xwayland and host Qt plugins.
+(
+    unset DISPLAY QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH WAYLAND_SOCKET
+    export XDG_RUNTIME_DIR="$work/runtime" WAYLAND_DISPLAY=mumbleplus-test
+    mkdir -m 700 "$XDG_RUNTIME_DIR"
+    weston --backend=headless-backend.so --no-config --idle-time=0 --socket="$WAYLAND_DISPLAY" &
+    compositor=$!
+    trap 'kill "$compositor" 2>/dev/null || true; wait "$compositor" || true' EXIT
+    for _ in {1..100}; do
+        [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && break
+        kill -0 "$compositor" || exit 1
+        sleep 0.1
+    done
+    test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+    QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=wayland timeout 60 "$LDAI_OUTPUT" --version
+)

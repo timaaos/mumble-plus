@@ -69,6 +69,7 @@ public:
 	QString qsPassword;
 	QByteArray serverAvatar;
 	QByteArray serverDescription;
+	bool experimentalVideo = false;
 	QString qsWelcomeText;
 	QString qsWelcomeTextFile;
 	bool bCertRequired;
