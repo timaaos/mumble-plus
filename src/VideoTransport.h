@@ -20,7 +20,7 @@ constexpr bool freshProbe(std::uint64_t now, std::uint64_t sent) {
 inline QByteArray tunnel(const char *data, int size) {
 	QByteArray wire(6, Qt::Uninitialized);
 	auto *header = reinterpret_cast< unsigned char * >(wire.data());
-	qToBigEndian(static_cast< quint16 >(Mumble::Protocol::TCPMessageType::UDPTunnel), header);
+	qToBigEndian(static_cast< quint16 >(mumble::Protocol::TCPMessageType::UDPTunnel), header);
 	qToBigEndian(static_cast< quint32 >(size), header + 2);
 	wire.append(data, size);
 	return wire;

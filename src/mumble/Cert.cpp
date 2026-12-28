@@ -38,6 +38,8 @@
 
 #define SSL_STRING(x) QString::fromLatin1(x).toUtf8().data()
 
+using namespace mumble;
+
 CertView::CertView(QWidget *p) : AccessibleQGroupBox(p) {
 	QGridLayout *grid = new QGridLayout(this);
 	QLabel *l;
@@ -134,7 +136,7 @@ void CertView::setCert(const QList< QSslCertificate > &cert) {
 CertWizard::CertWizard(QWidget *p) : QWizard(p) {
 	setupUi(this);
 
-	Mumble::Accessibility::fixWizardButtonLabels(this);
+	Accessibility::fixWizardButtonLabels(this);
 
 	setOption(QWizard::NoCancelButton, false);
 
@@ -195,7 +197,7 @@ void CertWizard::showPage(int pageid) {
 
 	setFocus(Qt::ActiveWindowFocusReason);
 
-	QWidget *selectedWidget = Mumble::Accessibility::getFirstFocusableChild(currentPage());
+	QWidget *selectedWidget = Accessibility::getFirstFocusableChild(currentPage());
 
 	if (selectedWidget) {
 		m_overrideFilter->focusTarget = selectedWidget;

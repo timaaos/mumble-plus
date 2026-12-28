@@ -60,7 +60,7 @@
 	PROCESS_MUMBLE_UDP_MESSAGE(Audio, 0) \
 	PROCESS_MUMBLE_UDP_MESSAGE(Ping, 1)
 
-namespace Mumble {
+namespace mumble {
 namespace Protocol {
 
 	using byte = std::uint8_t;
@@ -285,7 +285,7 @@ namespace Protocol {
 	};
 
 } // namespace Protocol
-} // namespace Mumble
+} // namespace mumble
 
 /**
  * This is merely a dummy-function (never used) that is required as a scope for dummy-switch statements on our message
@@ -293,7 +293,7 @@ namespace Protocol {
  * never want to happen). See https://stackoverflow.com/a/50385277
  */
 inline void ThisFunctionIsNeverCalledAndShouldSimplyBeOptimizedOut() {
-#define ARRAY_NAME Mumble::Protocol::TCPMessageType
+#define ARRAY_NAME mumble::Protocol::TCPMessageType
 #define PROCESS_MUMBLE_TCP_MESSAGE(name, value) \
 	case ARRAY_NAME::name:                      \
 		break;
@@ -305,7 +305,7 @@ inline void ThisFunctionIsNeverCalledAndShouldSimplyBeOptimizedOut() {
 #undef ARRAY_NAME
 #undef PROCESS_MUMBLE_TCP_MESSAGE
 
-#define ARRAY_NAME Mumble::Protocol::UDPMessageType
+#define ARRAY_NAME mumble::Protocol::UDPMessageType
 #define PROCESS_MUMBLE_UDP_MESSAGE(name, value) \
 	case ARRAY_NAME::name:                      \
 		break;

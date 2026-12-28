@@ -38,7 +38,7 @@ jobs:
             arch: ${{ inputs.linux_arm && 'arm64' || 'x86_64' }}
             compiler: gcc
           - {os: windows-2025, type: static, arch: x86_64, compiler: cl}
-          - {os: macos-15, type: static, arch: arm64, compiler: clang}
+          - {os: macos-26, type: static, arch: arm64, compiler: clang}
 
     runs-on: ${{ matrix.os }}
 

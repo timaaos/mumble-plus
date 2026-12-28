@@ -68,6 +68,8 @@
 #	include <poll.h>
 #endif
 
+using namespace mumble;
+
 ExecEvent::ExecEvent(std::function< void() > f) : QEvent(static_cast< QEvent::Type >(EXEC_QEVENT)) {
 	func = f;
 }
@@ -697,11 +699,10 @@ void Server::removeZeroconf() {
 }
 #endif
 
-std::span< const Mumble::Protocol::byte >
-	Server::handlePing(const Mumble::Protocol::UDPDecoder< Mumble::Protocol::Role::Server > &decoder,
-					   Mumble::Protocol::UDPPingEncoder< Mumble::Protocol::Role::Server > &encoder,
-					   bool expectExtended) {
-	Mumble::Protocol::PingData pingData = decoder.getPingData();
+std::span< const Protocol::byte > Server::handlePing(const Protocol::UDPDecoder< Protocol::Role::Server > &decoder,
+													 Protocol::UDPPingEncoder< Protocol::Role::Server > &encoder,
+													 bool expectExtended) {
+	Protocol::PingData pingData = decoder.getPingData();
 
 	if (pingData.requestAdditionalInformation) {
 		pingData.requestAdditionalInformation = false;
@@ -776,18 +777,18 @@ void Server::udpActivated(int socket) {
 		return;
 	}
 
-	std::span< Mumble::Protocol::byte > inputData(&m_udpDecoder.getBuffer()[0], static_cast< std::size_t >(len));
+	std::span< Protocol::byte > inputData(&m_udpDecoder.getBuffer()[0], static_cast< std::size_t >(len));
 
 	if (bAllowPing && m_udpDecoder.decodePing(inputData)
-		&& m_udpDecoder.getMessageType() == Mumble::Protocol::UDPMessageType::Ping) {
-		std::span< const Mumble::Protocol::byte > encodedPing = handlePing(m_udpDecoder, m_udpPingEncoder, true);
+		&& m_udpDecoder.getMessageType() == Protocol::UDPMessageType::Ping) {
+		std::span< const Protocol::byte > encodedPing = handlePing(m_udpDecoder, m_udpPingEncoder, true);
 
 		if (!encodedPing.empty()) {
 #ifdef Q_OS_LINUX
 			// There will be space for only one header, and the only data we have asked for is the incoming
 			// address. So we can reuse most of the same msg and control data.
 			iov[0].iov_len  = encodedPing.size();
-			iov[0].iov_base = const_cast< Mumble::Protocol::byte * >(encodedPing.data());
+			iov[0].iov_base = const_cast< Protocol::byte * >(encodedPing.data());
 			::sendmsg(sock, &msg, 0);
 #else
 #	ifdef Q_OS_WIN
@@ -808,12 +809,12 @@ void Server::run() {
 
 	qint32 len;
 #if defined(__LP64__)
-	unsigned char encbuff[Mumble::Protocol::MAX_UDP_PACKET_SIZE + 8];
+	unsigned char encbuff[Protocol::MAX_UDP_PACKET_SIZE + 8];
 	unsigned char *encrypt = encbuff + 4;
 #else
-	unsigned char encrypt[Mumble::Protocol::MAX_UDP_PACKET_SIZE];
+	unsigned char encrypt[Protocol::MAX_UDP_PACKET_SIZE];
 #endif
-	unsigned char buffer[Mumble::Protocol::MAX_UDP_PACKET_SIZE];
+	unsigned char buffer[Protocol::MAX_UDP_PACKET_SIZE];
 
 	sockaddr_storage from;
 	unsigned int nfds = static_cast< unsigned int >(qlUdpSocket.count());
@@ -895,7 +896,7 @@ void Server::run() {
 
 				fromlen = sizeof(from);
 #ifdef Q_OS_WIN
-				len = ::recvfrom(sock, reinterpret_cast< char * >(encrypt), Mumble::Protocol::MAX_UDP_PACKET_SIZE, 0,
+				len = ::recvfrom(sock, reinterpret_cast< char * >(encrypt), Protocol::MAX_UDP_PACKET_SIZE, 0,
 								 reinterpret_cast< struct sockaddr * >(&from), &fromlen);
 #else
 #	ifdef Q_OS_LINUX
@@ -903,7 +904,7 @@ void Server::run() {
 				struct iovec iov[1];
 
 				iov[0].iov_base = encrypt;
-				iov[0].iov_len  = Mumble::Protocol::MAX_UDP_PACKET_SIZE;
+				iov[0].iov_len  = Protocol::MAX_UDP_PACKET_SIZE;
 
 				uint8_t controldata[CMSG_SPACE(std::max(sizeof(struct in6_pktinfo), sizeof(struct in_pktinfo)))];
 
@@ -918,7 +919,7 @@ void Server::run() {
 				len = static_cast< qint32 >(::recvmsg(sock, &msg, 0));
 				Q_UNUSED(fromlen);
 #	else
-				len = static_cast< qint32 >(::recvfrom(sock, encrypt, Mumble::Protocol::MAX_UDP_PACKET_SIZE, 0,
+				len = static_cast< qint32 >(::recvfrom(sock, encrypt, Protocol::MAX_UDP_PACKET_SIZE, 0,
 													   reinterpret_cast< struct sockaddr * >(&from), &fromlen));
 #	endif
 #endif
@@ -933,9 +934,9 @@ void Server::run() {
 				} else if (len < 5) {
 					// 4 bytes crypt header + type + session
 					continue;
-				} else if (static_cast< unsigned int >(len) > Mumble::Protocol::MAX_UDP_PACKET_SIZE) {
+				} else if (static_cast< unsigned int >(len) > Protocol::MAX_UDP_PACKET_SIZE) {
 					// This will also catch the len == -1 case (indicating error)
-					static_assert(static_cast< unsigned int >(-1) > Mumble::Protocol::MAX_UDP_PACKET_SIZE,
+					static_assert(static_cast< unsigned int >(-1) > Protocol::MAX_UDP_PACKET_SIZE,
 								  "Invalid assumption");
 					continue;
 				}
@@ -957,18 +958,16 @@ void Server::run() {
 				}
 				// This may be a general ping requesting server details, unencrypted.
 				if (bAllowPing
-					&& m_udpDecoder.decodePing(
-						std::span< Mumble::Protocol::byte >(encrypt, static_cast< std::size_t >(len)))
-					&& m_udpDecoder.getMessageType() == Mumble::Protocol::UDPMessageType::Ping) {
+					&& m_udpDecoder.decodePing(std::span< Protocol::byte >(encrypt, static_cast< std::size_t >(len)))
+					&& m_udpDecoder.getMessageType() == Protocol::UDPMessageType::Ping) {
 					ZoneScopedN(TracyConstants::PING_PROCESSING_ZONE);
 
-					std::span< const Mumble::Protocol::byte > encodedPing =
-						handlePing(m_udpDecoder, m_udpPingEncoder, true);
+					std::span< const Protocol::byte > encodedPing = handlePing(m_udpDecoder, m_udpPingEncoder, true);
 
 					if (!encodedPing.empty()) {
 #ifdef Q_OS_LINUX
 						// We are only reading from the buffer and thus the const_cast should be fine
-						iov[0].iov_base = const_cast< Mumble::Protocol::byte * >(encodedPing.data());
+						iov[0].iov_base = const_cast< Protocol::byte * >(encodedPing.data());
 						iov[0].iov_len  = encodedPing.size();
 						::sendmsg(sock, &msg, 0);
 #else
@@ -1023,20 +1022,20 @@ void Server::run() {
 					}
 				}
 				len -= 4;
-				if (len > 0 && buffer[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+				if (len > 0 && buffer[0] == mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
 					relayVideoFragment(*u, buffer, len, false);
 					continue;
 				}
 
-				if (m_udpDecoder.decode(std::span< Mumble::Protocol::byte >(buffer, static_cast< std::size_t >(len)))) {
+				if (m_udpDecoder.decode(std::span< Protocol::byte >(buffer, static_cast< std::size_t >(len)))) {
 					switch (m_udpDecoder.getMessageType()) {
-						case Mumble::Protocol::UDPMessageType::Audio: {
-							Mumble::Protocol::AudioData audioData = m_udpDecoder.getAudioData();
+						case Protocol::UDPMessageType::Audio: {
+							Protocol::AudioData audioData = m_udpDecoder.getAudioData();
 
 							// Allow all voice packets through by default.
 							bool ok = true;
 							// ...Unless we're in Opus mode. In Opus mode, only Opus packets are allowed.
-							if (bOpus && audioData.usedCodec != Mumble::Protocol::AudioCodec::Opus) {
+							if (bOpus && audioData.usedCodec != Protocol::AudioCodec::Opus) {
 								ok = false;
 							}
 
@@ -1050,13 +1049,13 @@ void Server::run() {
 							}
 							break;
 						}
-						case Mumble::Protocol::UDPMessageType::Ping: {
+						case Protocol::UDPMessageType::Ping: {
 							ZoneScopedN(TracyConstants::UDP_PING_PROCESSING_ZONE);
 
-							Mumble::Protocol::PingData pingData = m_udpDecoder.getPingData();
+							Protocol::PingData pingData = m_udpDecoder.getPingData();
 							if (!pingData.requestAdditionalInformation && !pingData.containsAdditionalInformation) {
 								// At this point here, we only want to handle connectivity pings
-								std::span< const Mumble::Protocol::byte > encodedPing =
+								std::span< const Protocol::byte > encodedPing =
 									handlePing(m_udpDecoder, m_udpPingEncoder, false);
 
 								QByteArray cache;
@@ -1294,8 +1293,8 @@ void Server::addListener(QHash< ServerUser *, VolumeAdjustment > &listeners, Ser
 	}
 }
 
-void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, AudioReceiverBuffer &buffer,
-						Mumble::Protocol::UDPAudioEncoder< Mumble::Protocol::Role::Server > &encoder) {
+void Server::processMsg(ServerUser *u, Protocol::AudioData audioData, AudioReceiverBuffer &buffer,
+						Protocol::UDPAudioEncoder< Protocol::Role::Server > &encoder) {
 	ZoneScoped;
 
 	// Note that in this function we never have to acquire a read-lock on qrwlVoiceThread
@@ -1321,16 +1320,16 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 
 	buffer.clear();
 
-	if (audioData.targetOrContext == Mumble::Protocol::ReservedTargetIDs::SERVER_LOOPBACK) {
-		buffer.forceAddReceiver(*u, Mumble::Protocol::AudioContext::NORMAL, audioData.containsPositionalData);
-	} else if (audioData.targetOrContext == Mumble::Protocol::ReservedTargetIDs::REGULAR_SPEECH) {
+	if (audioData.targetOrContext == Protocol::ReservedTargetIDs::SERVER_LOOPBACK) {
+		buffer.forceAddReceiver(*u, Protocol::AudioContext::NORMAL, audioData.containsPositionalData);
+	} else if (audioData.targetOrContext == Protocol::ReservedTargetIDs::REGULAR_SPEECH) {
 		Channel *c = u->cChannel;
 
 		// Send audio to all users that are listening to the channel
 		for (unsigned int currentSession : m_channelListenerManager.getListenersForChannel(c->iId)) {
 			ServerUser *pDst = static_cast< ServerUser * >(qhUsers.value(currentSession));
 			if (pDst) {
-				buffer.addReceiver(*u, *pDst, Mumble::Protocol::AudioContext::LISTEN, audioData.containsPositionalData,
+				buffer.addReceiver(*u, *pDst, Protocol::AudioContext::LISTEN, audioData.containsPositionalData,
 								   m_channelListenerManager.getListenerVolumeAdjustment(pDst->uiSession, c->iId));
 			}
 		}
@@ -1339,7 +1338,7 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 		for (User *p : c->qlUsers) {
 			ServerUser *pDst = static_cast< ServerUser * >(p);
 
-			buffer.addReceiver(*u, *pDst, Mumble::Protocol::AudioContext::NORMAL, audioData.containsPositionalData);
+			buffer.addReceiver(*u, *pDst, Protocol::AudioContext::NORMAL, audioData.containsPositionalData);
 		}
 
 		// Send audio to all linked channels the user has speak-permission
@@ -1356,7 +1355,7 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 						ServerUser *pDst = static_cast< ServerUser * >(qhUsers.value(currentSession));
 						if (pDst) {
 							buffer.addReceiver(
-								*u, *pDst, Mumble::Protocol::AudioContext::LISTEN, audioData.containsPositionalData,
+								*u, *pDst, Protocol::AudioContext::LISTEN, audioData.containsPositionalData,
 								m_channelListenerManager.getListenerVolumeAdjustment(pDst->uiSession, l->iId));
 						}
 					}
@@ -1365,8 +1364,7 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 					for (User *p : l->qlUsers) {
 						ServerUser *pDst = static_cast< ServerUser * >(p);
 
-						buffer.addReceiver(*u, *pDst, Mumble::Protocol::AudioContext::NORMAL,
-										   audioData.containsPositionalData);
+						buffer.addReceiver(*u, *pDst, Protocol::AudioContext::NORMAL, audioData.containsPositionalData);
 					}
 				}
 			}
@@ -1424,11 +1422,11 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 
 		// These users receive the audio because someone is shouting to their channel
 		for (ServerUser *pDst : cache->channelTargets) {
-			buffer.addReceiver(*u, *pDst, Mumble::Protocol::AudioContext::SHOUT, audioData.containsPositionalData);
+			buffer.addReceiver(*u, *pDst, Protocol::AudioContext::SHOUT, audioData.containsPositionalData);
 		}
 		// These users receive audio because someone is whispering to them
 		for (ServerUser *pDst : cache->directTargets) {
-			buffer.addReceiver(*u, *pDst, Mumble::Protocol::AudioContext::WHISPER, audioData.containsPositionalData);
+			buffer.addReceiver(*u, *pDst, Protocol::AudioContext::WHISPER, audioData.containsPositionalData);
 		}
 		// These users receive audio because someone is sending audio to one of their listeners
 		QHashIterator< ServerUser *, VolumeAdjustment > it(cache->listeningTargets);
@@ -1437,7 +1435,7 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 			ServerUser *user                         = it.key();
 			const VolumeAdjustment &volumeAdjustment = it.value();
 
-			buffer.addReceiver(*u, *user, Mumble::Protocol::AudioContext::LISTEN, audioData.containsPositionalData,
+			buffer.addReceiver(*u, *user, Protocol::AudioContext::LISTEN, audioData.containsPositionalData,
 							   volumeAdjustment);
 		}
 	}
@@ -1465,8 +1463,8 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 		while (currentRange.begin != currentRange.end) {
 			// Setup encoder for this range
 			if (isFirstIteration
-				|| !Mumble::Protocol::protocolVersionsAreCompatible(encoder.getProtocolVersion(),
-																	currentRange.begin->getReceiver().m_version)) {
+				|| !Protocol::protocolVersionsAreCompatible(encoder.getProtocolVersion(),
+															currentRange.begin->getReceiver().m_version)) {
 				ZoneScopedN(TracyConstants::AUDIO_ENCODE);
 
 				encoder.setProtocolVersion(currentRange.begin->getReceiver().m_version);
@@ -1486,7 +1484,7 @@ void Server::processMsg(ServerUser *u, Mumble::Protocol::AudioData audioData, Au
 
 			// Update data
 			TracyCZoneN(__tracy_zone, TracyConstants::AUDIO_UPDATE, true);
-			std::span< const Mumble::Protocol::byte > encodedPacket = encoder.updateAudioPacket(audioData);
+			std::span< const Protocol::byte > encodedPacket = encoder.updateAudioPacket(audioData);
 			TracyCZoneEnd(__tracy_zone);
 
 			// Clear TCP cache
@@ -1619,8 +1617,7 @@ void Server::newClient() {
 		}
 
 		connect(u, &ServerUser::connectionClosed, this, &Server::connectionClosed);
-		connect(u, SIGNAL(message(Mumble::Protocol::TCPMessageType, const QByteArray &)), this,
-				SLOT(message(Mumble::Protocol::TCPMessageType, const QByteArray &)));
+		connect(u, &ServerUser::message, this, &Server::message);
 		connect(u, &ServerUser::handleSslErrors, this, &Server::sslError);
 		connect(u, &ServerUser::encrypted, this, &Server::encrypted);
 
@@ -1858,11 +1855,12 @@ void Server::connectionClosed(QAbstractSocket::SocketError err, const QString &r
 		stopThread();
 }
 
-void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qbaMsg, ServerUser *u) {
+void Server::message(Protocol::TCPMessageType type, const QByteArray &qbaMsg) {
 	ZoneScopedN(TracyConstants::TCP_PACKET_PROCESSING_ZONE);
 
+	auto u = qobject_cast< ServerUser * >(sender());
 	if (!u) {
-		u = static_cast< ServerUser * >(sender());
+		return;
 	}
 
 	switch (u->sState) {
@@ -1877,9 +1875,9 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 			break;
 	}
 
-	if (type == Mumble::Protocol::TCPMessageType::UDPTunnel) {
+	if (type == Protocol::TCPMessageType::UDPTunnel) {
 		const auto len = qbaMsg.size();
-		if (len < 2 || static_cast< std::size_t >(len) > Mumble::Protocol::MAX_UDP_PACKET_SIZE) {
+		if (len < 2 || static_cast< std::size_t >(len) > Protocol::MAX_UDP_PACKET_SIZE) {
 			// Drop messages that are too small to be senseful or that are bigger than allowed
 			return;
 		}
@@ -1887,23 +1885,23 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 		QReadLocker rl(&qrwlVoiceThread);
 
 		const auto *data = reinterpret_cast< const unsigned char * >(qbaMsg.constData());
-		if (data[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+		if (data[0] == mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
 			relayVideoFragment(*u, data, static_cast< int >(len), true);
 			return;
 		}
 
 		m_tcpTunnelDecoder.setProtocolVersion(u->m_version);
 
-		if (m_tcpTunnelDecoder.decode(std::span< const Mumble::Protocol::byte >(
-				reinterpret_cast< const Mumble::Protocol::byte * >(qbaMsg.constData()),
+		if (m_tcpTunnelDecoder.decode(std::span< const mumble::Protocol::byte >(
+				reinterpret_cast< const mumble::Protocol::byte * >(qbaMsg.constData()),
 				static_cast< std::size_t >(qbaMsg.size())))) {
-			if (m_tcpTunnelDecoder.getMessageType() == Mumble::Protocol::UDPMessageType::Audio) {
+			if (m_tcpTunnelDecoder.getMessageType() == mumble::Protocol::UDPMessageType::Audio) {
 				u->aiUdpFlag = 0;
-				Mumble::Protocol::AudioData audioData = m_tcpTunnelDecoder.getAudioData();
+				mumble::Protocol::AudioData audioData = m_tcpTunnelDecoder.getAudioData();
 				// Allow all voice packets through by default.
 				bool ok = true;
 				// ...Unless we're in Opus mode. In Opus mode, only Opus packets are allowed.
-				if (bOpus && audioData.usedCodec != Mumble::Protocol::AudioCodec::Opus) {
+				if (bOpus && audioData.usedCodec != Protocol::AudioCodec::Opus) {
 					ok = false;
 				}
 
@@ -1930,22 +1928,22 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 		// allow people on the server to keep switching channels and talking to each other.
 		switch (type) {
 			// The essentials
-			case Mumble::Protocol::TCPMessageType::Ping:
-			case Mumble::Protocol::TCPMessageType::TextMessage:
-			case Mumble::Protocol::TCPMessageType::CryptSetup:
-			case Mumble::Protocol::TCPMessageType::VoiceTarget:
-			case Mumble::Protocol::TCPMessageType::PluginDataTransmission:
+			case Protocol::TCPMessageType::Ping:
+			case Protocol::TCPMessageType::TextMessage:
+			case Protocol::TCPMessageType::CryptSetup:
+			case Protocol::TCPMessageType::VoiceTarget:
+			case Protocol::TCPMessageType::PluginDataTransmission:
 
 			// These are also possible, but not strictly required
-			case Mumble::Protocol::TCPMessageType::QueryUsers:
-			case Mumble::Protocol::TCPMessageType::Version:
-			case Mumble::Protocol::TCPMessageType::PermissionQuery:
-			case Mumble::Protocol::TCPMessageType::UserStats:
-			case Mumble::Protocol::TCPMessageType::RequestBlob:
+			case Protocol::TCPMessageType::QueryUsers:
+			case Protocol::TCPMessageType::Version:
+			case Protocol::TCPMessageType::PermissionQuery:
+			case Protocol::TCPMessageType::UserStats:
+			case Protocol::TCPMessageType::RequestBlob:
 				break;
 			// In case the user is authenticated as a registered user, a DB update can occur, which is
 			// why we have to block connections from new clients in read-only mode.
-			case Mumble::Protocol::TCPMessageType::Authenticate: {
+			case Protocol::TCPMessageType::Authenticate: {
 				MumbleProto::Reject mpr;
 				mpr.set_reason("The server is currently in read-only mode and doesn't accept new connections");
 				mpr.set_type(MumbleProto::Reject_RejectType_NoNewConnections);
@@ -1962,7 +1960,7 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 	}
 
 #define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                          \
-		case Mumble::Protocol::TCPMessageType::name: {                                       \
+		case mumble::Protocol::TCPMessageType::name: {                                       \
 			MumbleProto::name msg;                                                           \
 			if (msg.ParseFromArray(qbaMsg.constData(), static_cast< int >(qbaMsg.size()))) { \
 				msg.DiscardUnknownFields();                                                  \
@@ -2025,7 +2023,7 @@ void Server::tcpTransmitData(QByteArray a, unsigned int id) {
 		qba.resize(len + 6);
 		unsigned char *uc = reinterpret_cast< unsigned char * >(qba.data());
 		*reinterpret_cast< quint16 * >(&uc[0]) =
-			qToBigEndian(static_cast< quint16 >(Mumble::Protocol::TCPMessageType::UDPTunnel));
+			qToBigEndian(static_cast< quint16 >(Protocol::TCPMessageType::UDPTunnel));
 		*reinterpret_cast< quint32 * >(&uc[2]) = qToBigEndian(static_cast< quint32 >(len));
 		memcpy(uc + 6, a.constData(), static_cast< std::size_t >(len));
 
@@ -2043,14 +2041,13 @@ void Server::doSync(unsigned int id) {
 	}
 }
 
-void Server::sendProtoAll(const ::google::protobuf::Message &msg, Mumble::Protocol::TCPMessageType msgType,
+void Server::sendProtoAll(const ::google::protobuf::Message &msg, Protocol::TCPMessageType msgType,
 						  Version::full_t version, Version::CompareMode mode) {
 	sendProtoExcept(nullptr, msg, msgType, version, mode);
 }
 
-void Server::sendProtoExcept(ServerUser *u, const ::google::protobuf::Message &msg,
-							 Mumble::Protocol::TCPMessageType msgType, Version::full_t version,
-							 Version::CompareMode mode) {
+void Server::sendProtoExcept(ServerUser *u, const ::google::protobuf::Message &msg, Protocol::TCPMessageType msgType,
+							 Version::full_t version, Version::CompareMode mode) {
 	QByteArray cache;
 	for (ServerUser *usr : qhUsers) {
 		if ((usr != u) && (usr->sState == ServerUser::Authenticated)) {
@@ -2886,7 +2883,7 @@ int Server::authenticate(QString &name, const QString &password, int sessionId, 
 						return AUTHENTICATION_FAILED;
 					}
 				}
-			} else if (knownUserID == Mumble::SUPERUSER_ID) {
+			} else if (knownUserID == SUPERUSER_ID) {
 				// We force SuperUser to use password authentication
 				return AUTHENTICATION_FAILED;
 			}
@@ -2930,7 +2927,7 @@ int Server::authenticate(QString &name, const QString &password, int sessionId, 
 				}
 			}
 
-			if (userID == Mumble::SUPERUSER_ID) {
+			if (userID == SUPERUSER_ID) {
 				qWarning("Cert- or Email-based lookup returned SuperUser ID; This violates the requirement of "
 						 "SuperUser requiring to use password-based auth -> rejecting login");
 				return AUTHENTICATION_FAILED;
@@ -2947,7 +2944,7 @@ int Server::authenticate(QString &name, const QString &password, int sessionId, 
 		name = QString::fromStdString(userData.name);
 
 		// If provided, store this user's certificate hash
-		const bool isSuperUser = static_cast< unsigned int >(userID) == Mumble::SUPERUSER_ID;
+		const bool isSuperUser = static_cast< unsigned int >(userID) == SUPERUSER_ID;
 		if (!isSuperUser && !certhash.isEmpty()) {
 			m_dbWrapper.storeUserProperty(iServerNum, static_cast< unsigned int >(userID),
 										  ::mumble::server::db::UserProperty::CertificateHash, certhash.toStdString());

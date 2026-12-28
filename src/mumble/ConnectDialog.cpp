@@ -53,6 +53,8 @@
 #include <chrono>
 #include <span>
 
+using namespace mumble;
+
 QMap< QString, QIcon > ServerItem::qmIcons;
 QList< PublicInfo > ConnectDialog::qlPublicServers;
 QString ConnectDialog::qsUserCountry, ConnectDialog::qsUserCountryCode, ConnectDialog::qsUserContinentCode;
@@ -515,7 +517,7 @@ ServerItem *ServerItem::fromUrl(QUrl url, QWidget *p) {
 	Q_UNUSED(p);
 	ServerItem *si =
 		new ServerItem(query.queryItemValue(QLatin1String("title")), url.host(),
-					   static_cast< unsigned short >(url.port(Mumble::DEFAULT_PORT)), {}, {});
+					   static_cast< unsigned short >(url.port(mumble::DEFAULT_PORT)), {}, {});
 
 	if (query.hasQueryItem(QLatin1String("url")))
 		si->qsUrl = query.queryItemValue(QLatin1String("url"));
@@ -737,7 +739,7 @@ QMimeData *ServerItem::toMimeData(const QString &name, const QString &host, unsi
 	QUrl url;
 	url.setScheme(QLatin1String("mumble"));
 	url.setHost(host);
-	if (port != Mumble::DEFAULT_PORT)
+	if (port != DEFAULT_PORT)
 		url.setPort(port);
 	url.setPath(channel);
 
@@ -879,10 +881,10 @@ ConnectDialogEdit::ConnectDialogEdit(QWidget *parent) : QDialog(parent) {
 	// If connected to a server assume the user wants to add it
 	if (Global::get().sh && Global::get().sh->isRunning()) {
 		QString host, name, user, pw;
-		unsigned short port = Mumble::DEFAULT_PORT;
+		unsigned short port = DEFAULT_PORT;
 
 		Global::get().sh->getConnectionInfo(host, port, user, pw);
-		Channel *c = Channel::get(Mumble::ROOT_CHANNEL_ID);
+		Channel *c = Channel::get(ROOT_CHANNEL_ID);
 		if (c && c->qsName != QLatin1String("Root")) {
 			name = c->qsName;
 		}
@@ -904,7 +906,7 @@ void ConnectDialogEdit::init() {
 	qwInlineNotice->hide();
 
 	qlePort->setValidator(new QIntValidator(1, 65535, qlePort));
-	qlePort->setText(QString::number(Mumble::DEFAULT_PORT));
+	qlePort->setText(QString::number(mumble::DEFAULT_PORT));
 	qliUsername->hide();
 	qleUsername->hide();
 	qliPassword->hide();
@@ -2122,7 +2124,7 @@ void ConnectDialog::sendPing(const QHostAddress &host, unsigned short port, Vers
 		qhPingRand.insert(addr, uiRand);
 	}
 
-	Mumble::Protocol::PingData pingData;
+	Protocol::PingData pingData;
 	// "Encrypt" the timestamp so that server's can't spoof the returned timestamp (easily) to fake a better ping
 	pingData.timestamp                    = static_cast< quint64 >(tPing.elapsed().count()) ^ uiRand;
 	pingData.requestAdditionalInformation = true;
@@ -2132,7 +2134,7 @@ void ConnectDialog::sendPing(const QHostAddress &host, unsigned short port, Vers
 	}
 	if (protocolVersion == Version::UNKNOWN) {
 		// Also attempt to use new ping format in case we are pinging a server that only knows the new format
-		writePing(host, port, Mumble::Protocol::PROTOBUF_INTRODUCTION_VERSION, pingData);
+		writePing(host, port, Protocol::PROTOBUF_INTRODUCTION_VERSION, pingData);
 	}
 
 
@@ -2144,10 +2146,10 @@ void ConnectDialog::sendPing(const QHostAddress &host, unsigned short port, Vers
 }
 
 bool ConnectDialog::writePing(const QHostAddress &host, unsigned short port, Version::full_t protocolVersion,
-							  const Mumble::Protocol::PingData &pingData) {
+							  const Protocol::PingData &pingData) {
 	m_udpPingEncoder.setProtocolVersion(protocolVersion);
 
-	std::span< const Mumble::Protocol::byte > encodedPacket = m_udpPingEncoder.encodePingPacket(pingData);
+	std::span< const Protocol::byte > encodedPacket = m_udpPingEncoder.encodePingPacket(pingData);
 
 	if (bIPv4 && host.protocol() == QAbstractSocket::IPv4Protocol) {
 		qusSocket4->writeDatagram(reinterpret_cast< const char * >(encodedPacket.data()),
@@ -2169,7 +2171,7 @@ void ConnectDialog::udpReply() {
 		QHostAddress host;
 		unsigned short port;
 
-		std::span< Mumble::Protocol::byte > buffer = m_udpDecoder.getBuffer();
+		std::span< Protocol::byte > buffer = m_udpDecoder.getBuffer();
 
 		std::size_t len = static_cast< std::size_t >(sock->readDatagram(
 			reinterpret_cast< char * >(buffer.data()), static_cast< int >(buffer.size()), &host, &port));
@@ -2181,14 +2183,14 @@ void ConnectDialog::udpReply() {
 		m_udpDecoder.setProtocolVersion(Version::UNKNOWN);
 
 		if (m_udpDecoder.decodePing(buffer.subspan(0, len))
-			&& m_udpDecoder.getMessageType() == Mumble::Protocol::UDPMessageType::Ping) {
+			&& m_udpDecoder.getMessageType() == Protocol::UDPMessageType::Ping) {
 			if (host.scopeId() == QLatin1String("0"))
 				host.setScopeId(QLatin1String(""));
 
 			ServerAddress address(HostAddress(host), port);
 
 			if (qhPings.contains(address)) {
-				Mumble::Protocol::PingData pingData = m_udpDecoder.getPingData();
+				Protocol::PingData pingData = m_udpDecoder.getPingData();
 
 				quint64 elapsed =
 					static_cast< quint64 >(tPing.elapsed().count()) - (pingData.timestamp ^ qhPingRand.value(address));

@@ -52,6 +52,8 @@
 
 #include <QRandomGenerator>
 
+using namespace mumble;
+
 std::unique_ptr< MetaParams > Meta::mp;
 
 #ifdef Q_OS_WIN
@@ -92,7 +94,7 @@ static HANDLE loadQoS() {
 
 MetaParams::MetaParams() {
 	qsPassword       = QString();
-	usPort           = Mumble::DEFAULT_PORT;
+	usPort           = DEFAULT_PORT;
 	iTimeout         = 30;
 	handshakeTimeout = std::chrono::seconds(10);
 	// This represents the maximum possible bandwidth using 10 ms audio TCP packets with position data

@@ -82,6 +82,8 @@
 		return;                                                                                         \
 	}
 
+using namespace mumble;
+
 /// The authenticate message is being used by the client to send the authentication credentials to the server. Therefore
 /// the server won't send this message type to the client which is why this implementation does nothing.
 void MainWindow::msgAuthenticate(const MumbleProto::Authenticate &) {
@@ -211,7 +213,7 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 			Log::validHtml(description, &cursor);
 			description = document.toPlainText();
 		}
-		const auto port = static_cast< unsigned short >(endpoint.port(Mumble::DEFAULT_PORT));
+		const auto port = static_cast< unsigned short >(endpoint.port(mumble::DEFAULT_PORT));
 		ServerProfile::save(*Global::get().db, ServerProfile::key(endpoint.host(), port), profileImage, description);
 	}
 
@@ -445,7 +447,7 @@ void MainWindow::msgUserState(const MumbleProto::UserState &msg) {
 		channel = Channel::get(msg.channel_id());
 		if (!channel) {
 			qWarning("msgUserState(): unknown channel.");
-			channel = Channel::get(Mumble::ROOT_CHANNEL_ID);
+			channel = Channel::get(ROOT_CHANNEL_ID);
 		}
 	}
 

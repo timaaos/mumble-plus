@@ -68,12 +68,13 @@
 #	include <sys/socket.h>
 #endif
 
+using namespace mumble;
+
 // Init ServerHandler::nextConnectionID
 int ServerHandler::nextConnectionID = -1;
 QMutex ServerHandler::nextConnectionIDMutex;
 
-ServerHandlerMessageEvent::ServerHandlerMessageEvent(const QByteArray &msg, Mumble::Protocol::TCPMessageType type,
-													 bool flush)
+ServerHandlerMessageEvent::ServerHandlerMessageEvent(const QByteArray &msg, Protocol::TCPMessageType type, bool flush)
 	: QEvent(static_cast< QEvent::Type >(SERVERSEND_EVENT)) {
 	qbaMsg     = msg;
 	this->type = type;
@@ -232,10 +233,10 @@ void ServerHandler::setProtocolVersion(Version::full_t version) {
 
 void ServerHandler::udpReady() {
 	while (qusUdp->hasPendingDatagrams()) {
-		char encrypted[Mumble::Protocol::MAX_UDP_PACKET_SIZE];
+		char encrypted[Protocol::MAX_UDP_PACKET_SIZE];
 		unsigned int buflen = static_cast< unsigned int >(qusUdp->pendingDatagramSize());
 
-		if (buflen > Mumble::Protocol::MAX_UDP_PACKET_SIZE) {
+		if (buflen > Protocol::MAX_UDP_PACKET_SIZE) {
 			// Discard datagrams that exceed our buffer's size as we'd have to trim them down anyways and it is not very
 			// likely that the data is valid in the trimmed down form.
 			// As we're using a maxSize of 0 it is okay to pass nullptr as the data buffer. Qt's docs (5.15) ensures
@@ -258,7 +259,7 @@ void ServerHandler::udpReady() {
 		if (buflen < 5)
 			continue;
 
-		std::span< Mumble::Protocol::byte > buffer = m_udpDecoder.getBuffer();
+		std::span< Protocol::byte > buffer = m_udpDecoder.getBuffer();
 
 		// 4 bytes is the overhead of the encryption
 		assert(buffer.size() >= buflen - 4);
@@ -281,14 +282,14 @@ void ServerHandler::udpReady() {
 			}
 		}
 
-		if (buffer[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+		if (buffer[0] == mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
 			receiveVideo(buffer.data() + 1, static_cast< int >(buflen - 5));
 			continue;
 		}
 		if (m_udpDecoder.decode(buffer.subspan(0, buflen - 4))) {
 			switch (m_udpDecoder.getMessageType()) {
-				case Mumble::Protocol::UDPMessageType::Ping: {
-					const Mumble::Protocol::PingData pingData = m_udpDecoder.getPingData();
+				case mumble::Protocol::UDPMessageType::Ping: {
+					const mumble::Protocol::PingData pingData = m_udpDecoder.getPingData();
 					const auto now = static_cast< std::uint64_t >(tTimestamp.elapsed().count());
 					if (pingData.timestamp > now)
 						break;
@@ -303,8 +304,8 @@ void ServerHandler::udpReady() {
 
 					break;
 				}
-				case Mumble::Protocol::UDPMessageType::Audio: {
-					const Mumble::Protocol::AudioData audioData = m_udpDecoder.getAudioData();
+				case Protocol::UDPMessageType::Audio: {
+					const Protocol::AudioData audioData = m_udpDecoder.getAudioData();
 
 					handleVoicePacket(audioData);
 					break;
@@ -336,7 +337,7 @@ void ServerHandler::sendScreenAudio(std::uint32_t stream, std::uint64_t number, 
 		fragment.set_frame_number(number);
 		fragment.set_fragment_count(1);
 		fragment.set_payload(opus.constData(), static_cast< std::size_t >(opus.size()));
-		QByteArray data(1, static_cast< char >(Mumble::Protocol::VIDEO_FRAGMENT_PREFIX));
+		QByteArray data(1, static_cast< char >(mumble::Protocol::VIDEO_FRAGMENT_PREFIX));
 		data.append(QByteArray::fromStdString(fragment.SerializeAsString()));
 		const int size = static_cast< int >(data.size());
 		if (m_videoTcp || NetworkConfig::TcpModeEnabled()) {
@@ -430,10 +431,10 @@ bool ServerHandler::sendVideoFragments(std::uint32_t stream, OutgoingVideo &fram
 		fragment.set_fragment_index(static_cast< std::uint32_t >(index));
 		fragment.set_payload(encoded.constData() + offset, static_cast< std::size_t >(length));
 		const auto bytes = fragment.ByteSizeLong();
-		if (bytes + 1 + 4 > Mumble::Protocol::MAX_UDP_PACKET_SIZE)
+		if (bytes + 1 + 4 > mumble::Protocol::MAX_UDP_PACKET_SIZE)
 			return false;
 		QByteArray datagram(static_cast< qsizetype >(bytes + 1), Qt::Uninitialized);
-		datagram[0] = static_cast< char >(Mumble::Protocol::VIDEO_FRAGMENT_PREFIX);
+		datagram[0] = static_cast< char >(mumble::Protocol::VIDEO_FRAGMENT_PREFIX);
 		if (!fragment.SerializeToArray(datagram.data() + 1, static_cast< int >(bytes)))
 			return false;
 		if (tcp) {
@@ -504,8 +505,8 @@ void ServerHandler::receiveVideo(const unsigned char *data, int size) {
 							stream->assembly.deadline());
 }
 
-void ServerHandler::handleVoicePacket(const Mumble::Protocol::AudioData &audioData) {
-	if (audioData.usedCodec != Mumble::Protocol::AudioCodec::Opus) {
+void ServerHandler::handleVoicePacket(const mumble::Protocol::AudioData &audioData) {
+	if (audioData.usedCodec != mumble::Protocol::AudioCodec::Opus) {
 		qWarning("Dropping audio packet using invalid codec (not Opus): %d", static_cast< int >(audioData.usedCodec));
 		return;
 	}
@@ -514,7 +515,7 @@ void ServerHandler::handleVoicePacket(const Mumble::Protocol::AudioData &audioDa
 
 	AudioOutputPtr ao = Global::get().ao;
 	if (ao && sender
-		&& !((audioData.targetOrContext == Mumble::Protocol::AudioContext::WHISPER) && Global::get().s.bWhisperFriends
+		&& !((audioData.targetOrContext == Protocol::AudioContext::WHISPER) && Global::get().s.bWhisperFriends
 			 && sender->qsFriendName.isEmpty())) {
 		ao->addFrameToBuffer(sender, audioData);
 	}
@@ -536,12 +537,11 @@ bool ServerHandler::sendMessage(const unsigned char *data, int len, bool force) 
 		qba.resize(len + 6);
 		unsigned char *uc = reinterpret_cast< unsigned char * >(qba.data());
 		*reinterpret_cast< quint16 * >(&uc[0]) =
-			qToBigEndian(static_cast< quint16 >(Mumble::Protocol::TCPMessageType::UDPTunnel));
+			qToBigEndian(static_cast< quint16 >(Protocol::TCPMessageType::UDPTunnel));
 		*reinterpret_cast< quint32 * >(&uc[2]) = qToBigEndian(static_cast< quint32 >(len));
 		memcpy(uc + 6, data, static_cast< std::size_t >(len));
 
-		QApplication::postEvent(this,
-								new ServerHandlerMessageEvent(qba, Mumble::Protocol::TCPMessageType::UDPTunnel, true));
+		QApplication::postEvent(this, new ServerHandlerMessageEvent(qba, Protocol::TCPMessageType::UDPTunnel, true));
 	} else {
 		static std::vector< unsigned char > crypto;
 		crypto.resize(static_cast< std::size_t >(len + 4));
@@ -556,7 +556,7 @@ bool ServerHandler::sendMessage(const unsigned char *data, int len, bool force) 
 	return true;
 }
 
-void ServerHandler::sendProtoMessage(const ::google::protobuf::Message &msg, Mumble::Protocol::TCPMessageType type) {
+void ServerHandler::sendProtoMessage(const ::google::protobuf::Message &msg, Protocol::TCPMessageType type) {
 	QByteArray qba;
 	if (!Connection::messageToNetwork(msg, type, qba)) {
 		qWarning("Connection::messageToNetwork() failed");
@@ -846,12 +846,12 @@ void ServerHandler::sendPingInternal() {
 	// Video-capable peers can probe for recovery after an automatic fallback.
 	// Explicit Force TCP mode must never send UDP probes.
 	if (qusUdp && !NetworkConfig::TcpModeEnabled() && (bUdp || m_videoNegotiated)) {
-		Mumble::Protocol::PingData pingData;
+		mumble::Protocol::PingData pingData;
 		pingData.timestamp                    = t;
 		pingData.requestAdditionalInformation = false;
 
 		m_udpPingEncoder.setProtocolVersion(m_version);
-		std::span< const Mumble::Protocol::byte > encodedPacket = m_udpPingEncoder.encodePingPacket(pingData);
+		std::span< const Protocol::byte > encodedPacket = m_udpPingEncoder.encodePingPacket(pingData);
 
 		sendMessage(encodedPacket.data(), static_cast< int >(encodedPacket.size()), true);
 	}
@@ -882,11 +882,11 @@ void ServerHandler::sendPingInternal() {
 	iInFlightTCPPings += 1;
 }
 
-void ServerHandler::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qbaMsg) {
+void ServerHandler::message(Protocol::TCPMessageType type, const QByteArray &qbaMsg) {
 	const char *ptr = qbaMsg.constData();
-	if (type == Mumble::Protocol::TCPMessageType::UDPTunnel) {
-		if (!qbaMsg.isEmpty() && static_cast< unsigned char >(ptr[0]) == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
-			if (qbaMsg.size() <= static_cast< qsizetype >(Mumble::Protocol::MAX_UDP_PACKET_SIZE))
+	if (type == mumble::Protocol::TCPMessageType::UDPTunnel) {
+		if (!qbaMsg.isEmpty() && static_cast< unsigned char >(ptr[0]) == mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+			if (qbaMsg.size() <= static_cast< qsizetype >(mumble::Protocol::MAX_UDP_PACKET_SIZE))
 				receiveVideo(reinterpret_cast< const unsigned char * >(ptr + 1), static_cast< int >(qbaMsg.size() - 1));
 			return;
 		}
@@ -896,11 +896,11 @@ void ServerHandler::message(Mumble::Protocol::TCPMessageType type, const QByteAr
 		// as the last TCP ones), we want to use a dedicated decoder for this (to make sure there is no concurrent
 		// access to the decoder's internal buffer).
 		if (m_tcpTunnelDecoder.decode(
-				{ reinterpret_cast< const Mumble::Protocol::byte * >(ptr), static_cast< std::size_t >(qbaMsg.size()) })
-			&& m_tcpTunnelDecoder.getMessageType() == Mumble::Protocol::UDPMessageType::Audio) {
+				{ reinterpret_cast< const Protocol::byte * >(ptr), static_cast< std::size_t >(qbaMsg.size()) })
+			&& m_tcpTunnelDecoder.getMessageType() == Protocol::UDPMessageType::Audio) {
 			handleVoicePacket(m_tcpTunnelDecoder.getAudioData());
 		}
-	} else if (type == Mumble::Protocol::TCPMessageType::Ping) {
+	} else if (type == Protocol::TCPMessageType::Ping) {
 		MumbleProto::Ping msg;
 		if (msg.ParseFromArray(qbaMsg.constData(), static_cast< int >(qbaMsg.size()))) {
 			ConnectionPtr connection(cConnection);
@@ -1472,7 +1472,7 @@ QUrl ServerHandler::getServerURL(bool withPassword) const {
 
 	url.setScheme(QLatin1String("mumble"));
 	url.setHost(qsHostName);
-	if (usPort != Mumble::DEFAULT_PORT) {
+	if (usPort != DEFAULT_PORT) {
 		url.setPort(usPort);
 	}
 

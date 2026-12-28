@@ -121,6 +121,8 @@
 
 #include "widgets/EventFilters.h"
 
+using namespace mumble;
+
 MessageBoxEvent::MessageBoxEvent(QString m) : QEvent(static_cast< QEvent::Type >(MB_QEVENT)) {
 	msg = m;
 }
@@ -170,7 +172,7 @@ MainWindow::MainWindow(QWidget *p)
 	forceQuit     = false;
 	restartOnQuit = false;
 
-	Channel::add(Mumble::ROOT_CHANNEL_ID, tr("Root"));
+	Channel::add(ROOT_CHANNEL_ID, tr("Root"));
 
 	aclEdit   = nullptr;
 	banEdit   = nullptr;
@@ -928,7 +930,7 @@ MainWindow::~MainWindow() {
 	delete qdwLog->titleBarWidget();
 	delete pmModel;
 	delete qtvUsers;
-	delete Channel::get(Mumble::ROOT_CHANNEL_ID);
+	delete Channel::get(ROOT_CHANNEL_ID);
 }
 
 void MainWindow::msgBox(QString msg) {
@@ -1469,7 +1471,7 @@ void MainWindow::toggleSearchDialogVisibility() {
 			position = mapToGlobal(QPoint(0, 0));
 		}
 
-		if (Mumble::QtUtils::positionIsOnScreen(position)) {
+		if (QtUtils::positionIsOnScreen(position)) {
 			// Move the search dialog to the same origin as the MainWindow is
 			m_searchDialog->move(position);
 		}
@@ -1645,7 +1647,7 @@ void MainWindow::openUrl(const QUrl &url) {
 	}
 
 	QString host        = url.host();
-	unsigned short port = static_cast< unsigned short >(url.port(Mumble::DEFAULT_PORT));
+	unsigned short port = static_cast< unsigned short >(url.port(DEFAULT_PORT));
 	QString user        = url.userName();
 	QString pw;
 	qsDesiredChannel    = url.path();
@@ -1704,7 +1706,7 @@ void MainWindow::openUrl(const QUrl &url) {
 void MainWindow::findDesiredChannel() {
 	bool found          = false;
 	QStringList qlChans = qsDesiredChannel.split(QLatin1String("/"));
-	Channel *chan       = Channel::get(Mumble::ROOT_CHANNEL_ID);
+	Channel *chan       = Channel::get(ROOT_CHANNEL_ID);
 	QString str         = QString();
 	while (chan && qlChans.count() > 0) {
 		QString elem = qlChans.takeFirst().toLower();
@@ -2769,7 +2771,7 @@ void MainWindow::qmChannel_aboutToShow() {
 			remove = true;
 		}
 		if (!c) {
-			c = Channel::get(Mumble::ROOT_CHANNEL_ID);
+			c = Channel::get(ROOT_CHANNEL_ID);
 		}
 		unlinkall = (home->qhLinks.count() > 0);
 		if (home != c) {
@@ -2910,7 +2912,7 @@ void MainWindow::on_qaChannelRemove_triggered() {
 void MainWindow::on_qaChannelACL_triggered() {
 	Channel *c = getContextMenuChannel();
 	if (!c)
-		c = Channel::get(Mumble::ROOT_CHANNEL_ID);
+		c = Channel::get(ROOT_CHANNEL_ID);
 	unsigned int id = c->iId;
 
 	if (!c->qbaDescHash.isEmpty() && c->qsDesc.isEmpty()) {
@@ -2935,7 +2937,7 @@ void MainWindow::on_qaChannelLink_triggered() {
 	Channel *c = ClientUser::get(Global::get().uiSession)->cChannel;
 	Channel *l = getContextMenuChannel();
 	if (!l)
-		l = Channel::get(Mumble::ROOT_CHANNEL_ID);
+		l = Channel::get(ROOT_CHANNEL_ID);
 
 	Global::get().sh->addChannelLink(c->iId, l->iId);
 }
@@ -2944,7 +2946,7 @@ void MainWindow::on_qaChannelUnlink_triggered() {
 	Channel *c = ClientUser::get(Global::get().uiSession)->cChannel;
 	Channel *l = getContextMenuChannel();
 	if (!l)
-		l = Channel::get(Mumble::ROOT_CHANNEL_ID);
+		l = Channel::get(ROOT_CHANNEL_ID);
 
 	Global::get().sh->removeChannelLink(c->iId, l->iId);
 }
@@ -3181,7 +3183,7 @@ void MainWindow::updateSidebarAvatar() {
 void MainWindow::updateSidebar() {
 	const ClientUser *user = ClientUser::get(Global::get().uiSession);
 	if (user) {
-		m_sidebar->setUser(user->qsName, user->cChannel ? (user->cChannel->iId == Mumble::ROOT_CHANNEL_ID ? UserModel::serverTitle() : user->cChannel->qsName) : tr("Connected"));
+		m_sidebar->setUser(user->qsName, user->cChannel ? (user->cChannel->iId == mumble::ROOT_CHANNEL_ID ? UserModel::serverTitle() : user->cChannel->qsName) : tr("Connected"));
 	} else {
 		m_sidebar->setUser(Global::get().s.qsUsername.isEmpty() ? tr("You") : Global::get().s.qsUsername,
 						   tr("Disconnected"));
@@ -3470,7 +3472,7 @@ Channel *MainWindow::mapChannel(int idx) const {
 	if (idx < 0) {
 		switch (idx) {
 			case SHORTCUT_TARGET_ROOT:
-				c = Channel::get(Mumble::ROOT_CHANNEL_ID);
+				c = Channel::get(ROOT_CHANNEL_ID);
 				break;
 			case SHORTCUT_TARGET_PARENT:
 			case SHORTCUT_TARGET_CURRENT:
@@ -4057,7 +4059,7 @@ void MainWindow::serverConnected() {
 	updateFavoriteButton();
 	qaServerBanList->setEnabled(true);
 
-	Channel *root = Channel::get(Mumble::ROOT_CHANNEL_ID);
+	Channel *root = Channel::get(ROOT_CHANNEL_ID);
 	pmModel->renameChannel(root, tr("Root"));
 	pmModel->setCommentHash(root, QByteArray());
 	root->uiPermissions = 0;
@@ -4395,7 +4397,7 @@ void MainWindow::customEvent(QEvent *evt) {
 	ServerHandlerMessageEvent *shme = static_cast< ServerHandlerMessageEvent * >(evt);
 
 #define PROCESS_MUMBLE_TCP_MESSAGE(name, value)                                                    \
-		case Mumble::Protocol::TCPMessageType::name: {                                                 \
+		case mumble::Protocol::TCPMessageType::name: {                                                 \
 			MumbleProto::name msg;                                                                     \
 			if (msg.ParseFromArray(shme->qbaMsg.constData(), static_cast< int >(shme->qbaMsg.size()))) \
 				msg##name(msg);                                                                        \
