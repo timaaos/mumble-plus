@@ -9,6 +9,7 @@
 #include "SkinColors.h"
 #ifdef USE_VIDEO_CODEC
 # include "VideoEncoder.h"
+# include <QElapsedTimer>
 # include <QFutureWatcher>
 # include <algorithm>
 # include <functional>
@@ -71,7 +72,10 @@ public:
 		m_timer.setInterval(1000 / fps);
 		m_recovery.setInterval(10000);
 		connect(&m_recovery, &QTimer::timeout, this, [this]() {
-			if (m_bitrate.restore())
+			if (m_detailReduction > 0) {
+				--m_detailReduction;
+				refresh(m_timer.isActive());
+			} else if (m_bitrate.restore())
 				refresh(m_timer.isActive());
 			else
 				m_recovery.stop();
@@ -91,6 +95,8 @@ public:
 				m_bitrate.reset(m_bitrate.target());
 				m_limit = m_initialLimit;
 				m_fixedSize = {};
+				m_detailReduction = 0;
+				m_failures = 0;
 				m_state.reset();
 			}
 		});
@@ -100,10 +106,17 @@ public:
 			if (finishedState != m_state || !m_action.isChecked())
 				return;
 			if (const auto packet = m_result.result()) {
+				m_failures = 0;
 				if (m_output)
 					m_output(*this, finishedState->size, *packet);
 				else
 					m_action.setToolTip(VideoPreview::tr("Latest VP8 frame: %1 bytes (local only)").arg(packet->bytes.size()));
+			} else if (m_screenShare && finishedState->missingBuffer) {
+				// Leave m_pending alone. Only a new buffer can recover from a
+				// stale capture surface, even when a resize lasts several seconds.
+				m_state.reset();
+			} else if (m_screenShare && ++m_failures <= 4) {
+				refresh(true);
 			} else {
 				m_action.setToolTip(VideoPreview::tr("VP8 encoder unavailable"));
 				m_action.setChecked(false);
@@ -126,8 +139,13 @@ public:
 
 	bool retryOversizedFrame(QSize size, bool announced) {
 		if (announced) {
-			if (!m_bitrate.reduce())
-				return false;
+			if (!m_bitrate.reduce()) {
+				// A new VP8 keyframe can exceed the burst even at minimum
+				// bitrate. Reduce detail without changing the advertised canvas.
+				if (!m_screenShare || m_detailReduction >= 3)
+					return false;
+				++m_detailReduction;
+			}
 			m_recovery.start();
 		} else {
 			// Choose dimensions once, before the server advertises them to viewers.
@@ -164,6 +182,9 @@ private:
 	struct EncodingState {
 		QByteArray preview;
 		QSize size;
+		QSize sourceSize;
+		bool missingBuffer = false;
+		QElapsedTimer resizeKeyframe;
 		std::unique_ptr< VideoEncoder > encoder;
 		std::unique_ptr< SwsContext, decltype(&sws_freeContext) > scaler{ nullptr, &sws_freeContext };
 		std::vector< std::uint8_t > pixels;
@@ -181,12 +202,21 @@ private:
 		m_jobState = m_state;
 		m_busy = true;
 		m_result.setFuture(QtConcurrent::run(&CodecPreview::encodeImage, m_jobState, frame, m_limit,
-													m_fixedSize, m_fps, m_bitrate.current(), m_screenShare));
+													m_fixedSize, m_fps, m_bitrate.current(), m_screenShare, m_detailReduction));
 	}
 
 	static std::optional< VideoEncoder::Packet > encodeImage(const std::shared_ptr< EncodingState > &state,
-												 const QVideoFrame &captured, QSize limit, QSize fixed, int fps, int bitrate, bool screenShare) {
+												 const QVideoFrame &captured, QSize limit, QSize fixed, int fps, int bitrate, bool screenShare, int detailReduction) {
+		state->missingBuffer = true;
 		auto image = captured.toImage();
+		if (image.isNull())
+			return std::nullopt;
+		const auto sourceSize = image.size();
+		if (detailReduction > 0) {
+			const auto target = fixed / (1 << detailReduction);
+			if (image.width() > target.width() || image.height() > target.height())
+				image = image.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		}
 		// Let swscale consume native desktop pixels directly.
 		AVPixelFormat format = AV_PIX_FMT_RGBA;
 		if (image.format() == QImage::Format_RGB32 || image.format() == QImage::Format_ARGB32)
@@ -211,6 +241,7 @@ private:
 		const int height = fixed.isValid() ? fixed.height() : contentHeight;
 		if (contentWidth < 2 || contentHeight < 2)
 			return std::nullopt;
+		state->missingBuffer = false;
 		if (!state->encoder || state->size != QSize(width, height)) {
 			state->size = QSize(width, height);
 			state->encoder = VideoEncoder::create(width, height, fps, bitrate);
@@ -241,7 +272,13 @@ private:
 		const int destStride[] = { width, width / 2, width / 2, 0 };
 		const int rows = sws_scale(state->scaler.get(), source, sourceStride, 0, image.height(), dest, destStride);
 		if (rows == contentHeight) {
-			if (const auto packet = state->encoder->encode(pixels))
+			// A continuous drag should not force a keyframe on every tick.
+			const bool resized = screenShare && state->sourceSize != sourceSize
+								 && (!state->resizeKeyframe.isValid() || state->resizeKeyframe.hasExpired(750));
+			if (resized)
+				state->resizeKeyframe.start();
+			state->sourceSize = sourceSize;
+			if (const auto packet = state->encoder->encode(pixels, resized))
 				return packet;
 		}
 		return std::nullopt;
@@ -255,6 +292,8 @@ private:
 	QSize m_limit;
 	const QSize m_initialLimit = m_limit;
 	QSize m_fixedSize;
+	int m_detailReduction = 0;
+	int m_failures = 0;
 	const bool m_screenShare;
 	std::function< void(CodecPreview &, QSize, const VideoEncoder::Packet &) > m_output;
 	QTimer m_timer;
@@ -688,21 +727,11 @@ VideoPreview::VideoPreview(QWidget *parent)
 		action->setObjectName(camera ? QStringLiteral("shareCamera") : QStringLiteral("shareScreen"));
 		action->setCheckable(true);
 		action->setEnabled(false);
-		auto *captureTimeout = new QTimer(action);
-		captureTimeout->setSingleShot(true);
-		connect(captureTimeout, &QTimer::timeout, this, [this, action]() {
-			if (action->isChecked() && !m_video.videoSink()->videoFrame().isValid())
-				showError(tr("Screen capture ended."));
-		});
-		connect(&sink, &QVideoSink::videoFrameChanged, action, [this, &share, action, camera, captureTimeout](const QVideoFrame &frame) {
-			// Window capture can briefly lose its buffer during a resize. Explicit
-			// stops and capture errors still tear down the publication immediately.
-			if (!frame.isValid() && !camera && action->isChecked()) {
-				if (!captureTimeout->isActive())
-					captureTimeout->start(1500);
+		connect(&sink, &QVideoSink::videoFrameChanged, action, [this, &share, action, camera](const QVideoFrame &frame) {
+			// Buffer renegotiation can last for the entire resize gesture.
+			// The capture object's activeChanged/errorOccurred signals end a share.
+			if (!frame.isValid() && !camera && action->isChecked())
 				return;
-			}
-			captureTimeout->stop();
 			if (!frame.isValid())
 				action->setChecked(false);
 			action->setEnabled(frame.isValid());

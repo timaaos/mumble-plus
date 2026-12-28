@@ -292,11 +292,11 @@ private slots:
 		QVERIFY(!player.isActive());
 		QCOMPARE(sample(true), QColor(Qt::red));
 		QVERIFY(player.isActive());
-		QTRY_VERIFY(!player.isActive());
+		QVERIFY(QTest::qWaitFor([&]() { return !player.isActive(); }));
 		QCOMPARE(sample(true), QColor(Qt::blue));
-		QTRY_VERIFY(!player.isActive());
+		QVERIFY(QTest::qWaitFor([&]() { return !player.isActive(); }));
 		QCOMPARE(sample(true), QColor(Qt::red));
-		QTRY_VERIFY(!player.isActive());
+		QVERIFY(QTest::qWaitFor([&]() { return !player.isActive(); }));
 		QCOMPARE(sample(true), QColor(Qt::blue));
 		QCOMPARE(sample(false), QColor(Qt::blue));
 		QVERIFY(!player.isActive());

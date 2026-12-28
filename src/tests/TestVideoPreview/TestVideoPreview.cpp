@@ -101,7 +101,7 @@ private slots:
 		QVERIFY(video->isVisible());
 		QCOMPARE(stopped.size(), 0);
 		preview.setPanelSuspended(true);
-		QTRY_COMPARE(stopped.size(), 1);
+		QVERIFY(QTest::qWaitFor([&]() { return stopped.size() == 1; }));
 		preview.setPanelSuspended(false);
 		QVERIFY(preview.isHidden());
 	}
@@ -177,7 +177,7 @@ private slots:
 		const auto tiles = preview.findChildren< QToolButton * >(QStringLiteral("participantTile"));
 		QCOMPARE(tiles.size(), 2);
 		for (auto *tile : tiles) {
-			QTRY_VERIFY(qAbs(tile->width() * 9 - tile->height() * 16) <= 16);
+			QVERIFY(QTest::qWaitFor([&]() { return qAbs(tile->width() * 9 - tile->height() * 16) <= 16; }));
 			if (tile->accessibleName() == QStringLiteral("Alice")) {
 				const auto image = tile->grab().toImage();
 				QCOMPARE(image.pixelColor(image.rect().center()), QColor(Qt::magenta));
@@ -192,16 +192,16 @@ private slots:
 		preview.setParticipants({ 1 });
 		preview.addStreamOffer(&camera);
 		preview.showStreamOffers();
-		QTRY_VERIFY(camera.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return camera.isChecked(); }));
 		preview.setGridFolded(true);
-		QTRY_VERIFY(!camera.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return !camera.isChecked(); }));
 		preview.showStreamOffers();
 		QCoreApplication::processEvents();
 		QVERIFY(!camera.isChecked());
 		QVERIFY(preview.hasParticipant(1));
 		QVERIFY(!preview.isHidden());
 		preview.setGridFolded(false);
-		QTRY_VERIFY(camera.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return camera.isChecked(); }));
 	}
 
 	void tallPanelStacksScreenAndAvatar() {
@@ -213,8 +213,8 @@ private slots:
 		preview.showStreamOffers();
 		auto *avatar = preview.findChild< QToolButton * >(QStringLiteral("participantTile"));
 		auto *offer = preview.findChild< QToolButton * >(QStringLiteral("streamOffer"));
-		QTRY_VERIFY(offer->width() > 360);
-		QTRY_VERIFY(qAbs(offer->width() * 9 - offer->height() * 16) <= 16);
+		QVERIFY(QTest::qWaitFor([&]() { return offer->width() > 360; }));
+		QVERIFY(QTest::qWaitFor([&]() { return qAbs(offer->width() * 9 - offer->height() * 16) <= 16; }));
 		QCOMPARE(avatar->width(), offer->width());
 		QVERIFY(avatar->y() > offer->y());
 	}
@@ -232,10 +232,10 @@ private slots:
 		QVERIFY(!first.isChecked());
 		preview.setPanelSuspended(false);
 		preview.showStreamOffers();
-		QTRY_VERIFY(first.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return first.isChecked(); }));
 		preview.addStreamOffer(&second);
 		preview.showStreamOffers();
-		QTRY_VERIFY(second.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return second.isChecked(); }));
 		first.setChecked(false);
 		preview.showStreamOffers();
 		QCoreApplication::processEvents();
@@ -282,10 +282,10 @@ private slots:
 		preview.addStreamOffer(&first);
 		preview.addStreamOffer(&second);
 		preview.showStreamOffers();
-		QTRY_VERIFY(first.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return first.isChecked(); }));
 		QVERIFY(!second.isChecked());
 		preview.setTcpTransport(false);
-		QTRY_VERIFY(second.isChecked());
+		QVERIFY(QTest::qWaitFor([&]() { return second.isChecked(); }));
 	}
 
 	void screenOfferCanBeViewedAndHidden() {
@@ -328,7 +328,7 @@ private slots:
 		full->click();
 		QVERIFY(pane->isFullScreen());
 		QTest::keyClick(pane, Qt::Key_Escape);
-		QTRY_VERIFY(!pane->isFullScreen());
+		QVERIFY(QTest::qWaitFor([&]() { return !pane->isFullScreen(); }));
 		preview.setPanelSuspended(true);
 		QTest::qWait(600);
 		QVERIFY(pane->isVisible());
@@ -434,7 +434,7 @@ private slots:
 		for (int i = 0; i < 120; ++i)
 			surface.videoSink()->setVideoFrame(i % 2 ? frame : dark);
 		QCOMPARE(changes.size(), 120);
-		QTRY_COMPARE(surface.grab().toImage().pixelColor(160, 90), QColor(Qt::white));
+		QVERIFY(QTest::qWaitFor([&]() { return surface.grab().toImage().pixelColor(160, 90) == QColor(Qt::white); }));
 		surface.videoSink()->setVideoFrame({});
 		QTest::qWait(80);
 		QCOMPARE(surface.grab().toImage().pixelColor(160, 90), QColor(Qt::black));
@@ -449,7 +449,7 @@ private slots:
 		std::fill_n(frame.bits(0), frame.mappedBytes(0), 255);
 		frame.unmap();
 		surface.videoSink()->setVideoFrame(frame);
-		QTRY_COMPARE(surface.grab().toImage().pixelColor(100, 60), QColor(Qt::white));
+		QVERIFY(QTest::qWaitFor([&]() { return surface.grab().toImage().pixelColor(100, 60) == QColor(Qt::white); }));
 		QCOMPARE(surface.grab().toImage().pixelColor(100, 2), QColor(Qt::black));
 		surface.videoSink()->setVideoFrame({});
 		QCOMPARE(surface.grab().toImage().pixelColor(100, 60), QColor(Qt::black));
@@ -544,7 +544,7 @@ private slots:
 		camera->setChecked(true);
 		QVERIFY(preview.screenAction()->text() != initialLabel);
 		QVERIFY(preview.cameraAction()->isChecked() && preview.screenAction()->isChecked());
-		QTRY_COMPARE(requested.size(), 2);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 2; }));
 		QVERIFY(requested.first().at(0).toBool() != requested.last().at(0).toBool());
 		for (const auto &request : requested) {
 			const unsigned int id = request.at(0).toBool() ? 42 : 43;
@@ -552,7 +552,7 @@ private slots:
 			preview.acknowledgeShare(request.at(2).toUInt(), id);
 			preview.updateViewers(id, 1, true);
 		}
-		QTRY_COMPARE(sent.size(), 2);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 2; }));
 		QVERIFY(sent.first().at(0) != sent.last().at(0));
 		QVERIFY(!preview.endShare(42).isEmpty());
 		QVERIFY(preview.endShare(42).isEmpty());
@@ -562,7 +562,7 @@ private slots:
 		QVERIFY(preview.isSharing());
 		QCOMPARE(stopped.size(), 0);
 		preview.updateViewers(43, 1, true);
-		QTRY_COMPARE(sent.size(), 3);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 3; }));
 		QCOMPARE(sent.last().at(0).toUInt(), 43u);
 		preview.setDestination(10, QStringLiteral("Lobby"));
 		QVERIFY(!preview.isSharing());
@@ -588,17 +588,62 @@ private slots:
 		frame.unmap();
 		preview.findChild< VideoSurface * >()->videoSink()->setVideoFrame(frame);
 		share->setChecked(true);
-		QTRY_COMPARE(requested.size(), 1);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 1; }));
 		const QSize size = requested.first().at(1).toSize();
 		QCOMPARE(requested.first().at(4).toByteArray().size(), VideoLimits::PreviewBytes);
 		QVERIFY(size.width() < 1280);
 		QCOMPARE(size.width() * 9, size.height() * 16);
 		preview.acknowledgeShare(requested.first().at(2).toUInt(), 42);
 		preview.updateViewers(42, 1, true);
-		QTRY_COMPARE(sent.size(), 1);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 1; }));
 		const auto bytes = sent.first().at(3).toByteArray();
 		QVERIFY(VideoLimits::fitsBurst(static_cast< std::size_t >(bytes.size()), false));
 		QVERIFY(preview.isSharing());
+	}
+
+	void resizeLiveShareAfterCaptureGap() {
+		VideoPreview preview;
+		preview.setDestination(9, QStringLiteral("Studio"));
+		preview.setSharingAvailable(true);
+		preview.show();
+		auto *sink = preview.findChild< VideoSurface * >()->videoSink();
+		auto *share = preview.findChild< QAction * >(QStringLiteral("shareScreen"));
+		QSignalSpy requested(&preview, &VideoPreview::publishRequested);
+		QSignalSpy sent(&preview, &VideoPreview::encodedFrame);
+		QSignalSpy stopped(&preview, &VideoPreview::publishStopped);
+		QVideoFrame initial(QVideoFrameFormat(QSize(1280, 720), QVideoFrameFormat::Format_BGRA8888));
+		QVERIFY(initial.map(QVideoFrame::WriteOnly));
+		std::fill_n(initial.bits(0), initial.mappedBytes(0), 0);
+		initial.unmap();
+		sink->setVideoFrame(initial);
+		share->setChecked(true);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 1; }));
+		preview.acknowledgeShare(requested.first().at(2).toUInt(), 42);
+		preview.updateViewers(42, 1, true);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 1; }));
+		sink->setVideoFrame({});
+		QTest::qWait(1800);
+		QVERIFY(preview.isSharing());
+		QVideoFrame resized(QVideoFrameFormat(QSize(1333, 753), QVideoFrameFormat::Format_BGRA8888));
+		QVERIFY(resized.map(QVideoFrame::WriteOnly));
+		std::mt19937 noise(42);
+		std::generate_n(resized.bits(0), resized.mappedBytes(0), [&noise]() {
+			return static_cast< unsigned char >(noise());
+		});
+		resized.unmap();
+		sink->setVideoFrame(resized);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 2; }));
+		QVERIFY(sent.last().at(2).toBool());
+		auto decoder = VideoDecoder::create(1280, 720);
+		QVERIFY(decoder);
+		const auto bytes = sent.last().at(3).toByteArray();
+		QVERIFY(decoder->decode(std::span(reinterpret_cast< const std::uint8_t * >(bytes.constData()),
+										 static_cast< std::size_t >(bytes.size()))));
+		sink->setVideoFrame(initial);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 3; }));
+		QCOMPARE(sent.last().at(0).toUInt(), 42u);
+		QCOMPARE(requested.size(), 1);
+		QCOMPARE(stopped.size(), 0);
 	}
 
 	void shareStaticScreenOnlyAfterApprovalAndSubscription() {
@@ -619,7 +664,7 @@ private slots:
 		preview.findChild< VideoSurface * >()->videoSink()->setVideoFrame(frame);
 		QVERIFY(share->isEnabled());
 		share->setChecked(true);
-		QTRY_COMPARE(requested.size(), 1);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 1; }));
 		QCOMPARE(requested.first().at(3).toUInt(), 9u);
 		QCOMPARE(sent.size(), 0);
 		const auto request = requested.first().at(2).toUInt();
@@ -628,7 +673,7 @@ private slots:
 		QVERIFY(!preview.findChild< VideoSurface * >()->videoSink()->videoFrame().isValid());
 		preview.findChild< VideoSurface * >()->videoSink()->setVideoFrame(frame);
 		share->setChecked(true);
-		QTRY_COMPARE(requested.size(), 2);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 2; }));
 		preview.rejectShare(request);
 		QVERIFY(preview.isSharing());
 		const auto retry = requested.last().at(2).toUInt();
@@ -641,7 +686,7 @@ private slots:
 		QCOMPARE(transport.size(), 1);
 		QVERIFY(!transport.first().at(0).toBool());
 		QVERIFY(transport.first().at(1).toBool());
-		QTRY_COMPARE(sent.size(), 1);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 1; }));
 		QCOMPARE(sent.first().at(0).toUInt(), 42u);
 		QVERIFY(sent.first().at(2).toBool());
 		QVERIFY(!sent.first().at(3).toByteArray().isEmpty());
@@ -653,7 +698,7 @@ private slots:
 		sink->setVideoFrame({});
 		QVERIFY(preview.isSharing());
 		sink->setVideoFrame(portrait);
-		QTRY_COMPARE(sent.size(), 2);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 2; }));
 		QVERIFY(preview.isSharing());
 		const auto resized = sent.last().at(3).toByteArray();
 		auto decoder = VideoDecoder::create(640, 360);
@@ -669,7 +714,7 @@ private slots:
 		QCOMPARE(transport.size(), 2);
 		QVERIFY(!transport.last().at(1).toBool());
 		preview.updateViewers(42, 1, true);
-		QTRY_COMPARE(sent.size(), 3);
+		QVERIFY(QTest::qWaitFor([&]() { return sent.size() == 3; }));
 		preview.setPanelSuspended(false);
 		auto *remote = preview.addRemoteVideo(QStringLiteral("Remote camera"));
 		QVERIFY(!preview.endShare(42).isEmpty());
@@ -681,7 +726,7 @@ private slots:
 		QVERIFY(!share->isEnabled());
 		preview.findChild< VideoSurface * >()->videoSink()->setVideoFrame(frame);
 		share->setChecked(true);
-		QTRY_COMPARE(requested.size(), 3);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 3; }));
 		preview.acknowledgeShare(requested.last().at(2).toUInt(), 43);
 		preview.setDestination(10, QStringLiteral("Lobby"));
 		QVERIFY(!preview.isSharing());
@@ -753,11 +798,11 @@ private slots:
 				picker->accept();
 		});
 		preview.screenAction()->trigger();
-		QTRY_COMPARE_WITH_TIMEOUT(requested.size(), 1, 10000);
+		QVERIFY(QTest::qWaitFor([&]() { return requested.size() == 1; }, 10000));
 		QCOMPARE(requested.first().at(1).toSize(), QSize(1280, 720));
 		preview.acknowledgeShare(requested.first().at(2).toUInt(), 42);
 		preview.updateViewers(42, 1, true);
-		QTRY_VERIFY(!sent.isEmpty());
+		QVERIFY(QTest::qWaitFor([&]() { return !sent.isEmpty(); }));
 		QVERIFY(sent.first().at(2).toBool());
 		const auto payload = sent.first().at(3).toByteArray();
 		auto decoder = VideoDecoder::create(1280, 720);
@@ -786,7 +831,7 @@ private slots:
 		std::fill_n(frame.bits(0), frame.mappedBytes(0), 128);
 		frame.unmap();
 		preview.findChild< VideoSurface * >()->videoSink()->setVideoFrame(frame);
-		QTRY_VERIFY(action->toolTip().contains(QStringLiteral("Latest VP8 frame")));
+		QVERIFY(QTest::qWaitFor([&]() { return action->toolTip().contains(QStringLiteral("Latest VP8 frame")); }));
 	}
 
 	void measureLocalVideoPipeline_data() {
