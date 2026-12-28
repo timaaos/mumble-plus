@@ -185,12 +185,15 @@ def check(port, password):
     sender.send(1, camera_packets[0])
     assert [viewer.read(1) for _ in camera_packets] == camera_packets
 
-    viewer.send(127, control(operation=control.TRANSPORT, tcp_only=False))
-    update = control.FromString(sender.read(127))
-    assert update.stream_id == stream and not update.tcp_only
-    viewer.send(127, control(operation=control.TRANSPORT, tcp_only=True))
-    update = control.FromString(sender.read(127))
-    assert update.stream_id == stream and update.tcp_only
+    def change_camera_transport(tcp_only):
+        # When keyframe requests are throttled, the server sends VIEWERS first, then a deferred
+        # REQUEST_KEYFRAME. Consume the latter before testing another stream.
+        viewer.send(127, control(operation=control.TRANSPORT, tcp_only=tcp_only))
+        update = control.FromString(sender.read(127, control.REQUEST_KEYFRAME))
+        assert update.stream_id == stream and update.viewer_count == 1 and update.tcp_only == tcp_only, update
+
+    change_camera_transport(False)
+    change_camera_transport(True)
     subscribe(screen)
     sound.stream_id = screen
     audio_packet = b"\x7f" + sound.SerializeToString()
@@ -200,7 +203,7 @@ def check(port, password):
     # A revision-one viewer without screen_audio can still watch this display.
     idle.send(127, control(operation=control.SUBSCRIBE, stream_id=screen))
     joining = control.FromString(sender.read(127, control.REQUEST_KEYFRAME))
-    assert joining.stream_id == screen and joining.viewer_count == 2
+    assert joining.stream_id == screen and joining.viewer_count == 2, joining
     sender.send(1, audio_packet)
     assert viewer.read(1) == audio_packet
     idle.expect_silence()
@@ -239,9 +242,7 @@ def check(port, password):
     assert [viewer.read(1) for _ in expected] == expected
     for _ in range(32):
         viewer.send(127, control(operation=control.REQUEST_KEYFRAME, stream_id=screen))
-    viewer.send(127, control(operation=control.TRANSPORT, tcp_only=False))
-    update = control.FromString(sender.read(127))
-    assert update.stream_id == stream and not update.tcp_only
+    change_camera_transport(False)
     viewer.send(127, control(operation=control.UNSUBSCRIBE, stream_id=stream))
     sender.read(127, control.VIEWERS)
     transmit(camera_packets, 4)
