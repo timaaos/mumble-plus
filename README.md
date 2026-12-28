@@ -1,6 +1,15 @@
-![Mumble screenshot](screenshots/Mumble.png)
+# MumblePlus
 
-# Mumble - Open Source voice-chat software
+MumblePlus is a fork of Mumble with profiles, a compact layout, and server-relayed screen sharing and webcams.
+Voice and chat work with standard Mumble servers. Video requires a MumblePlus server with video enabled.
+
+[Desktop builds](https://github.com/timaaos/mumble/actions/workflows/build.yml) · [Install on NixOS](docs/dev/custom-fork.md#install-the-nixos-client) · [Screenshot gallery](screenshots/README.md)
+
+[![MumblePlus showing a shared screen, channel participants and chat in the Macchiato theme](screenshots/screen-sharing.png)](screenshots/README.md)
+
+*Captured in the Linux client with a staged channel and sample screen share.*
+
+## Upstream Mumble
 
 [![https://www.mumble.info](https://img.shields.io/badge/Website-https%3A%2F%2Fwww.mumble.info-blue?style=for-the-badge)](https://www.mumble.info)
 
