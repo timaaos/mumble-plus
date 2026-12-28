@@ -1,8 +1,9 @@
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3t64 \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates libssl3t64 \
     && rm -rf /var/lib/apt/lists/*
 COPY lib /opt/mumble/lib
 COPY plugins /opt/mumble/plugins
+ENV LANG=C.UTF-8
 ENV LD_LIBRARY_PATH=/opt/mumble/lib QT_PLUGIN_PATH=/opt/mumble/plugins
 COPY mumble-server /usr/local/bin/mumble-server
 RUN install -d -o ubuntu -g ubuntu /data && touch /data/.mumbleplus

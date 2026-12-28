@@ -359,6 +359,9 @@ def main():
             ini = root / "server.ini"
             database = "/data/db.sqlite" if args.container else root / "db.sqlite"
             settings = f"host=127.0.0.1\nport={port}\ndatabase={database}\n"
+            # Murmur resolves relative logs beside the INI, which is read-only in Docker.
+            if args.container:
+                settings += "logfile=/data/murmur.log\n"
             settings += "servername=Relay test\n"
             ini.write_text(settings + ("experimentalvideo=true\n" if enabled else ""))
             password = secrets.token_hex(24)
@@ -390,8 +393,8 @@ def main():
                 else:
                     check_disabled(port)
             finally:
-                if args.container:
-                    subprocess.run(["docker", "stop", "--time", "3", name], timeout=10)
+                if args.container and server.poll() is None:
+                    subprocess.run(["docker", "stop", "--timeout", "3", name], timeout=10)
                 server.terminate()
                 server.wait(timeout=5)
 

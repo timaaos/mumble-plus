@@ -447,7 +447,9 @@ default. Make it public or authenticate Docker with a token that can read packag
 
 The image runs as UID 1000 and reads `MUMBLE_CUSTOM_CONFIG_FILE`, defaulting
 to `/config/murmur.ini`. Keep the existing database path, bind mounts, and
-TCP and UDP port mappings. Check that the container user can read the config
+TCP and UDP port mappings. Murmur resolves relative paths beside the INI.
+For a read-only config directory, set `logfile=/data/murmur.log` or use
+`logfile=` for console logging only. Check that the container user can read the config
 and write the database directory, including SQLite journal files. If the old
 container used a different UID and GID, set Compose's `user` to that numeric pair.
 
