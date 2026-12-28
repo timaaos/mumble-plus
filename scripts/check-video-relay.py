@@ -345,6 +345,12 @@ def main():
         import Mumble_pb2 as proto
         import MumbleUDP_pb2 as udp
         control = proto.VideoControl
+        # The first boot creates server 0 and its SuperUser. Keep that database
+        # for the password setup and the video-enabled restart in both modes.
+        if args.container:
+            volume = "mumbleplus-test-" + secrets.token_hex(8) + "-data"
+            subprocess.run(["docker", "volume", "create", volume], check=True)
+            cleanup.callback(subprocess.run, ["docker", "volume", "rm", volume], check=True)
         for enabled in (False, True):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
@@ -357,9 +363,6 @@ def main():
             password = secrets.token_hex(24)
             if args.container:
                 name = "mumbleplus-test-" + secrets.token_hex(8)
-                volume = name + "-data"
-                subprocess.run(["docker", "volume", "create", volume], check=True)
-                cleanup.callback(subprocess.run, ["docker", "volume", "rm", volume], check=True)
                 command = ["docker", "run", "--rm", "-i", "--network=host",
                            "-v", f"{volume}:/data", "-v", f"{ini}:/config/murmur.ini:ro",
                            "-e", "MUMBLE_CUSTOM_CONFIG_FILE=/config/murmur.ini"]
@@ -369,7 +372,7 @@ def main():
                 setup = [Path(args.server).resolve(), "--ini", ini]
                 launch = [*setup, "--foreground"]
             if enabled:
-                subprocess.run([*setup, "--read-su-pw", "1"], input=password + "\n",
+                subprocess.run([*setup, "--read-su-pw", "0"], input=password + "\n",
                                text=True, cwd=root, check=True, timeout=20)
             server = subprocess.Popen(launch, cwd=root, stdin=subprocess.DEVNULL)
             try:
