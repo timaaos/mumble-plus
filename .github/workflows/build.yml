@@ -129,13 +129,22 @@ jobs:
           source_dir="$RUNNER_TEMP/video-vcpkg"
           git clone --filter=blob:none --no-checkout https://github.com/mumble-voip/vcpkg.git "$source_dir"
           git -C "$source_dir" checkout --detach "$MUMBLE_ENVIRONMENT_COMMIT"
+          native_options=()
           if [[ "$RUNNER_OS" == Windows ]]; then
             "$source_dir/bootstrap-vcpkg.bat" -disableMetrics
+            # Native x64 build. Reuse the prebuilt static Qt tools instead of
+            # compiling a second, dynamic Qt for the default host triplet.
+            overlay="$RUNNER_TEMP/video-triplets"
+            mkdir -p "$overlay"
+            triplet="$MUMBLE_VCPKG_TRIPLET.cmake"
+            cp "$source_dir/triplets/$triplet" "$overlay/$triplet"
+            printf '\nset(VCPKG_BUILD_TYPE release)\n' >> "$overlay/$triplet"
+            native_options=(--host-triplet "$MUMBLE_VCPKG_TRIPLET" "--overlay-triplets=$(cygpath -m "$overlay")")
           else
             "$source_dir/bootstrap-vcpkg.sh" -disableMetrics
           fi
           "$source_dir/vcpkg" install --classic --triplet "$MUMBLE_VCPKG_TRIPLET" \
-            "--x-install-root=$root/installed" qtmultimedia 'ffmpeg[avcodec,swscale,vpx]' pkgconf
+            "${native_options[@]}" "--x-install-root=$root/installed" qtmultimedia 'ffmpeg[core,avcodec,swscale,vpx]' pkgconf
         fi
         if [[ "$RUNNER_OS" == Windows ]]; then
           prefix=$(cygpath -m "$prefix")
@@ -230,9 +239,9 @@ jobs:
         docker tag "$SERVER_IMAGE:$GITHUB_SHA" "$SERVER_IMAGE:latest"
         docker push "$SERVER_IMAGE:latest"
 
-    #- name: Package and smoke-test Linux AppImage
-    #  if: runner.os == 'Linux'
-    #  run: bash .github/workflows/appimage.sh
+    - name: Package and smoke-test Linux AppImage
+      if: runner.os == 'Linux'
+      run: bash .github/workflows/appimage.sh
 
     - name: Check video in the macOS app bundle
       if: runner.os == 'macOS'

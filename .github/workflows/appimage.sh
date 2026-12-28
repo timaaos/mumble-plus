@@ -51,6 +51,30 @@ export QMAKE
 # linuxdeploy-plugin-qt defaults to XCB. Include the Wayland platform
 # plugins from this Qt build and the matching shell/graphics integrations.
 qt_plugins=$("$QMAKE" -query QT_INSTALL_PLUGINS)
+# linuxdeploy scans every SQL driver, including ones with proprietary dependencies.
+# Expose just SQLite to its qmake queries without modifying the cached Qt SDK.
+export DEPLOY_QMAKE="$QMAKE" DEPLOY_PLUGINS="$work/qt-plugins"
+mkdir -p "$DEPLOY_PLUGINS/sqldrivers"
+cp -L "$qt_plugins/sqldrivers/libqsqlite.so" "$DEPLOY_PLUGINS/sqldrivers/"
+for directory in "$qt_plugins"/*; do
+    [[ -d "$directory" && ${directory##*/} != sqldrivers ]] || continue
+    ln -s "$directory" "$DEPLOY_PLUGINS/"
+done
+QMAKE="$work/qmake"
+cat > "$QMAKE" <<'EOF'
+#!/usr/bin/env bash
+set -eo pipefail
+if [[ $1 == -query ]]; then
+    if [[ ${2:-} == QT_INSTALL_PLUGINS ]]; then
+        echo "$DEPLOY_PLUGINS"
+    else
+        "$DEPLOY_QMAKE" "$@" | awk '/^QT_INSTALL_PLUGINS:/ {$0 = "QT_INSTALL_PLUGINS:" ENVIRON["DEPLOY_PLUGINS"]} {print}'
+    fi
+else
+    exec "$DEPLOY_QMAKE" "$@"
+fi
+EOF
+chmod +x "$QMAKE"
 wayland_plugins=()
 for plugin in "$qt_plugins"/platforms/libqwayland*.so; do
     if [[ -f "$plugin" ]]; then
@@ -71,6 +95,7 @@ export LDAI_OUTPUT="$build/MumblePlus-$ARCH.AppImage"
 "./linuxdeploy-$ARCH.AppImage" --appdir "$app" -d MumblePlus.desktop -i mumbleplus.png \
     --plugin qt --output appimage
 test -s "$LDAI_OUTPUT"
+test -s "$app/usr/plugins/sqldrivers/libqsqlite.so"
 # Exercise the bundled backend without the runner's Qt or library search paths.
 unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH LD_LIBRARY_PATH
 export QT_MEDIA_BACKEND=ffmpeg
