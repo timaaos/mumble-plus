@@ -52,12 +52,17 @@ private slots:
 									 QStringLiteral("Mocha") }) {
 			QTest::newRow(qPrintable(name)) << QStringLiteral("Catppuccin") << name;
 		}
-		for (const QString &name : { QStringLiteral("Dracula"), QStringLiteral("Discord"), QStringLiteral("Nord") }) {
+		for (const QString &name : { QStringLiteral("Dracula"), QStringLiteral("Kanagawa"), QStringLiteral("Monokai"),
+									 QStringLiteral("Nord"), QStringLiteral("One Dark"), QStringLiteral("Tokyo Night") }) {
 			QTest::newRow(qPrintable(name)) << name << QStringLiteral("Dark");
 		}
-		for (const QString &name : { QStringLiteral("Gruvbox"), QStringLiteral("Solarized") }) {
+		for (const QString &name : { QStringLiteral("Ayu"), QStringLiteral("Everforest"), QStringLiteral("Gruvbox"),
+									 QStringLiteral("Solarized") }) {
 			QTest::newRow(qPrintable(name + QStringLiteral(" Dark"))) << name << QStringLiteral("Dark");
 			QTest::newRow(qPrintable(name + QStringLiteral(" Light"))) << name << QStringLiteral("Light");
+		}
+		for (const QString &name : { QStringLiteral("Main"), QStringLiteral("Moon"), QStringLiteral("Dawn") }) {
+			QTest::newRow(qPrintable(QStringLiteral("Rosé Pine ") + name)) << QStringLiteral("Rosé Pine") << name;
 		}
 		QTest::newRow("Classic Dark") << QStringLiteral("Mumble") << QStringLiteral("Dark");
 		QTest::newRow("Classic Lite") << QStringLiteral("Mumble") << QStringLiteral("Lite");
@@ -80,7 +85,8 @@ private slots:
 		QVERIFY(!qss.isEmpty());
 		QVERIFY(!qss.contains(QLatin1Char('@')));
 		if (family != QStringLiteral("Mumble")) {
-			const bool light   = style == QStringLiteral("Latte") || style == QStringLiteral("Light");
+			const bool light   = style == QStringLiteral("Latte") || style == QStringLiteral("Light")
+							  || style == QStringLiteral("Dawn");
 			const QString base = light ? QStringLiteral("Lite") : QStringLiteral("Dark");
 			QFile reference(themes[QStringLiteral("Mumble")].styles[base].getPlatformQss().filePath());
 			QVERIFY(reference.open(QIODevice::ReadOnly));
@@ -90,6 +96,17 @@ private slots:
 		}
 		QStringList paths{ info.getPlatformQss().path(), QStringLiteral(":/themes/Default") };
 		SkinColors::configure(paths, style);
+		static QString previousIcon;
+		if (!previousIcon.isEmpty())
+			QVERIFY(QFile::exists(previousIcon));
+		previousIcon = paths.first() + QStringLiteral("/talking_on.svg");
+		for (const auto &path : paths) {
+			const auto candidate = path + QStringLiteral("/talking_on.svg");
+			if (QFile::exists(candidate)) {
+				previousIcon = candidate;
+				break;
+			}
+		}
 		QDir::setSearchPaths(QLatin1String("skin"), paths);
 		const QImage logo = QIcon(QStringLiteral("skin:title-mark.svg")).pixmap(24, 24).toImage();
 		QVERIFY(!logo.isNull());

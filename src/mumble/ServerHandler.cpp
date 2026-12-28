@@ -12,6 +12,8 @@
 #endif
 
 #include "ServerHandler.h"
+#include "VideoLimits.h"
+#include "VideoTransport.h"
 
 #include "AudioInput.h"
 #include "AudioOutput.h"
@@ -279,14 +281,25 @@ void ServerHandler::udpReady() {
 			}
 		}
 
+		if (buffer[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+			receiveVideo(buffer.data() + 1, static_cast< int >(buflen - 5));
+			continue;
+		}
 		if (m_udpDecoder.decode(buffer.subspan(0, buflen - 4))) {
 			switch (m_udpDecoder.getMessageType()) {
 				case Mumble::Protocol::UDPMessageType::Ping: {
 					const Mumble::Protocol::PingData pingData = m_udpDecoder.getPingData();
+					const auto now = static_cast< std::uint64_t >(tTimestamp.elapsed().count());
+					if (pingData.timestamp > now)
+						break;
+					const auto age = now - pingData.timestamp;
+					if (m_videoNegotiated && !NetworkConfig::TcpModeEnabled()
+						&& pingData.timestamp >= m_lastVideoPing && VideoTransport::freshProbe(now, pingData.timestamp)) {
+						m_lastVideoPing = pingData.timestamp;
+						updateVideoTransport(false);
+					}
 
-					accUDP(static_cast< double >(static_cast< std::uint64_t >(tTimestamp.elapsed().count())
-												 - pingData.timestamp)
-						   / 1000.0);
+					accUDP(static_cast< double >(age) / 1000.0);
 
 					break;
 				}
@@ -299,6 +312,196 @@ void ServerHandler::udpReady() {
 			}
 		}
 	}
+}
+
+void ServerHandler::sendScreenAudio(std::uint32_t stream, std::uint64_t number, const QByteArray &opus) {
+	QMutexLocker lock(&m_videoMutex);
+	if (!stream || !screenAudioEnabled || !m_videoNegotiated || m_pendingScreenAudio
+		|| opus.isEmpty() || opus.size() > VideoLimits::MaxScreenAudioBytes)
+		return;
+	m_pendingScreenAudio = stream;
+	const auto deadline = VideoFrameAssembly::Clock::now() + std::chrono::milliseconds(100);
+	QMetaObject::invokeMethod(this, [this, stream, number, opus, deadline]() {
+		{
+			QMutexLocker guard(&m_videoMutex);
+			if (m_pendingScreenAudio != stream)
+				return;
+			m_pendingScreenAudio = 0;
+		}
+		if (!m_videoNegotiated || !screenAudioEnabled || VideoFrameAssembly::Clock::now() >= deadline)
+			return;
+		MumbleUDP::VideoFragment fragment;
+		fragment.set_screen_audio(true);
+		fragment.set_stream_id(stream);
+		fragment.set_frame_number(number);
+		fragment.set_fragment_count(1);
+		fragment.set_payload(opus.constData(), static_cast< std::size_t >(opus.size()));
+		QByteArray data(1, static_cast< char >(Mumble::Protocol::VIDEO_FRAGMENT_PREFIX));
+		data.append(QByteArray::fromStdString(fragment.SerializeAsString()));
+		const int size = static_cast< int >(data.size());
+		if (m_videoTcp || NetworkConfig::TcpModeEnabled()) {
+			ConnectionPtr connection(cConnection);
+			if (connection && connection->pendingWriteBytes() + size + 6 <= 64 * 1024)
+				connection->sendMessage(VideoTransport::tunnel(data.constData(), size));
+		} else {
+			sendMessage(reinterpret_cast< const unsigned char * >(data.constData()), size, true);
+		}
+	}, Qt::QueuedConnection);
+}
+
+QByteArray ServerHandler::takeScreenAudio(std::uint32_t stream) {
+	QMutexLocker lock(&m_videoMutex);
+	auto it = m_incomingVideo.find(stream);
+	return it == m_incomingVideo.end() ? QByteArray() : it->audio.take();
+}
+
+void ServerHandler::queueVideoFrame(std::uint32_t stream, std::uint64_t number, bool keyframe,
+									const QByteArray &encoded) {
+	if (!stream)
+		return;
+	QMutexLocker lock(&m_videoMutex);
+	if (!m_videoNegotiated)
+		return;
+	if (!VideoLimits::fitsBurst(static_cast< std::size_t >(encoded.size()), m_videoTcp)
+		|| m_outgoingVideo.contains(stream)) {
+		lock.unlock();
+		emit videoFrameDropped(stream);
+		return;
+	}
+	m_outgoingVideo.insert(stream, OutgoingVideo{ number, keyframe, encoded });
+	QMetaObject::invokeMethod(this, [this, stream, number]() { sendVideoBatch(stream, number); }, Qt::QueuedConnection);
+}
+
+void ServerHandler::sendVideoBatch(std::uint32_t stream, std::uint64_t number) {
+	QMutexLocker lock(&m_videoMutex);
+	auto pending = m_outgoingVideo.find(stream);
+	if (pending == m_outgoingVideo.end() || pending->number != number)
+		return;
+	auto frame = pending.value();
+	lock.unlock();
+	// Discard stale work before each burst so a blocked network thread cannot replay old captures.
+	const bool sent = VideoFrameAssembly::Clock::now() < frame.deadline && sendVideoFragments(stream, frame);
+	lock.relock();
+	pending = m_outgoingVideo.find(stream);
+	if (pending == m_outgoingVideo.end() || pending->number != number)
+		return;
+	if (!sent || frame.nextFragment * VideoFrameAssembly::FragmentBytes >= frame.data.size()) {
+		m_outgoingVideo.erase(pending);
+		lock.unlock();
+		if (!sent)
+			emit videoFrameDropped(stream);
+		return;
+	}
+	pending.value() = std::move(frame);
+	lock.unlock();
+	QTimer::singleShot(1, this, [this, stream, number]() { sendVideoBatch(stream, number); });
+}
+
+void ServerHandler::cancelVideoFrames(std::uint32_t stream) {
+	QMutexLocker lock(&m_videoMutex);
+	m_outgoingVideo.remove(stream);
+	if (m_pendingScreenAudio == stream)
+		m_pendingScreenAudio = 0;
+}
+
+bool ServerHandler::sendVideoFragments(std::uint32_t stream, OutgoingVideo &frame) {
+	const auto &encoded = frame.data;
+	const int size = static_cast< int >(encoded.size());
+	const int count = (size + VideoFrameAssembly::FragmentBytes - 1) / VideoFrameAssembly::FragmentBytes;
+	const bool tcp = NetworkConfig::TcpModeEnabled() || m_videoTcp;
+	ConnectionPtr connection(cConnection);
+	if (!connection || (frame.nextFragment && frame.tcp != tcp)
+		|| !VideoLimits::fitsBurst(static_cast< std::size_t >(size), tcp))
+		return false;
+	const int remaining = size - frame.nextFragment * VideoFrameAssembly::FragmentBytes;
+	if (tcp && connection->pendingWriteBytes() + remaining + (count - frame.nextFragment) * VideoLimits::FragmentOverhead > 64 * 1024)
+		return false;
+	frame.tcp = tcp;
+	MumbleUDP::VideoFragment fragment;
+	fragment.set_stream_id(stream);
+	fragment.set_frame_number(frame.number);
+	fragment.set_keyframe(frame.keyframe);
+	fragment.set_fragment_count(static_cast< std::uint32_t >(count));
+	// Yield to voice and control messages between bursts of at most 8 KiB.
+	const int end = qMin(count, frame.nextFragment + 8);
+	for (int index = frame.nextFragment; index < end; ++index) {
+		const int offset = index * VideoFrameAssembly::FragmentBytes;
+		const int length = qMin(VideoFrameAssembly::FragmentBytes, size - offset);
+		fragment.set_fragment_index(static_cast< std::uint32_t >(index));
+		fragment.set_payload(encoded.constData() + offset, static_cast< std::size_t >(length));
+		const auto bytes = fragment.ByteSizeLong();
+		if (bytes + 1 + 4 > Mumble::Protocol::MAX_UDP_PACKET_SIZE)
+			return false;
+		QByteArray datagram(static_cast< qsizetype >(bytes + 1), Qt::Uninitialized);
+		datagram[0] = static_cast< char >(Mumble::Protocol::VIDEO_FRAGMENT_PREFIX);
+		if (!fragment.SerializeToArray(datagram.data() + 1, static_cast< int >(bytes)))
+			return false;
+		if (tcp) {
+			connection->sendMessage(VideoTransport::tunnel(datagram.constData(), static_cast< int >(datagram.size())));
+		} else {
+			if (!sendMessage(reinterpret_cast< const unsigned char * >(datagram.constData()),
+							 static_cast< int >(datagram.size()), true))
+				return false;
+		}
+	}
+	frame.nextFragment = end;
+	return true;
+}
+
+void ServerHandler::watchVideo(std::uint32_t id, bool enabled) {
+	QMutexLocker lock(&m_videoMutex);
+	if (!enabled) {
+		m_incomingVideo.remove(id);
+		return;
+	}
+	if (m_videoNegotiated && id && m_incomingVideo.size() < VideoLimits::MaxSubscriptions && !m_incomingVideo.contains(id))
+		m_incomingVideo.insert(id, IncomingVideo{});
+}
+
+std::optional< ServerHandler::ReceivedVideoFrame > ServerHandler::takeVideoFrame(std::uint32_t id) {
+	QMutexLocker lock(&m_videoMutex);
+	auto stream = m_incomingVideo.find(id);
+	if (stream == m_incomingVideo.end())
+		return std::nullopt;
+	return stream->frames.take();
+}
+
+void ServerHandler::discardDependentVideoFrames(std::uint32_t id) {
+	QMutexLocker lock(&m_videoMutex);
+	auto stream = m_incomingVideo.find(id);
+	if (stream != m_incomingVideo.end())
+		stream->frames.discardDependentFrames();
+}
+
+bool ServerHandler::videoNeedsKeyframe(std::uint32_t id) {
+	QMutexLocker lock(&m_videoMutex);
+	const auto stream = m_incomingVideo.constFind(id);
+	return stream != m_incomingVideo.cend()
+		   && (stream->frames.needsKeyframe() || stream->assembly.expiredIncomplete());
+}
+
+void ServerHandler::receiveVideo(const unsigned char *data, int size) {
+	MumbleUDP::VideoFragment fragment;
+	if (!fragment.ParseFromArray(data, size)
+		|| !VideoLimits::validFragment(fragment.fragment_index(), fragment.fragment_count(), fragment.payload().size()))
+		return;
+	QMutexLocker lock(&m_videoMutex);
+	auto stream = m_incomingVideo.find(fragment.stream_id());
+	if (stream == m_incomingVideo.end())
+		return;
+	if (fragment.screen_audio()) {
+		if (screenAudioEnabled && VideoLimits::validScreenAudio(fragment.fragment_index(), fragment.fragment_count(),
+																fragment.keyframe(), fragment.payload().size()))
+			stream->audio.push(fragment.frame_number(), QByteArray::fromStdString(fragment.payload()));
+		return;
+	}
+	auto frame = stream->assembly.add(fragment.frame_number(), static_cast< int >(fragment.fragment_index()),
+									  static_cast< int >(fragment.fragment_count()),
+									  QByteArray::fromStdString(fragment.payload()),
+									  VideoFrameAssembly::Clock::now(), fragment.keyframe());
+	if (frame)
+		stream->frames.push(fragment.frame_number(), fragment.keyframe(), std::move(*frame),
+							stream->assembly.deadline());
 }
 
 void ServerHandler::handleVoicePacket(const Mumble::Protocol::AudioData &audioData) {
@@ -317,15 +520,15 @@ void ServerHandler::handleVoicePacket(const Mumble::Protocol::AudioData &audioDa
 	}
 }
 
-void ServerHandler::sendMessage(const unsigned char *data, int len, bool force) {
+bool ServerHandler::sendMessage(const unsigned char *data, int len, bool force) {
 	QMutexLocker qml(&qmUdp);
 
 	if (!qusUdp)
-		return;
+		return false;
 
 	ConnectionPtr connection(cConnection);
 	if (!connection || !csCrypt->isValid())
-		return;
+		return false;
 
 	if (!force && (NetworkConfig::TcpModeEnabled() || !bUdp)) {
 		QByteArray qba;
@@ -345,11 +548,12 @@ void ServerHandler::sendMessage(const unsigned char *data, int len, bool force) 
 
 		if (!csCrypt->encrypt(reinterpret_cast< const unsigned char * >(data), crypto.data(),
 							  static_cast< unsigned int >(len))) {
-			return;
+			return false;
 		}
-		qusUdp->writeDatagram(reinterpret_cast< const char * >(crypto.data()), len + 4, qhaRemote.toAddress(),
-							  usResolvedPort);
+		return qusUdp->writeDatagram(reinterpret_cast< const char * >(crypto.data()), len + 4, qhaRemote.toAddress(),
+							  usResolvedPort) == len + 4;
 	}
+	return true;
 }
 
 void ServerHandler::sendProtoMessage(const ::google::protobuf::Message &msg, Mumble::Protocol::TCPMessageType type) {
@@ -470,6 +674,7 @@ void ServerHandler::run() {
 			// for multiple connections in a row but just in case that at some point it will, we'll reset the
 			// flag here.
 			serverSynchronized = false;
+			m_videoNegotiated = false;
 
 			qlErrors.clear();
 			qscCert.clear();
@@ -492,6 +697,7 @@ void ServerHandler::run() {
 		qtsSock->connectToHost(saTargetServer.host.toAddress(), saTargetServer.port);
 
 		tTimestamp.restart();
+		m_lastVideoPing = 0;
 
 		// Setup ping timer;
 		QTimer *ticker = new QTimer(this);
@@ -608,6 +814,11 @@ void ServerHandler::sendPing() {
 	emit pingRequested();
 }
 
+void ServerHandler::updateVideoTransport(bool tcp) {
+	if (m_videoTcp.exchange(tcp) != tcp)
+		emit videoTransportChanged(tcp);
+}
+
 void ServerHandler::sendPingInternal() {
 	ConnectionPtr connection(cConnection);
 	if (!connection)
@@ -629,11 +840,12 @@ void ServerHandler::sendPingInternal() {
 
 	quint64 t = static_cast< quint64 >(tTimestamp.elapsed().count());
 
-	// Skip the UDP ping while TCP mode is forced (or UDP has already been given up on for this
-	// connection). Sending it anyway would let the server discover a working UDP path for this
-	// client and start routing voice packets over UDP again, defeating "Force TCP Mode".
-	const bool forcedTcp = NetworkConfig::TcpModeEnabled() || !bUdp;
-	if (qusUdp && !forcedTcp) {
+	if (m_videoNegotiated && (NetworkConfig::TcpModeEnabled() || !VideoTransport::freshProbe(t, m_lastVideoPing)))
+		updateVideoTransport(true);
+
+	// Video-capable peers can probe for recovery after an automatic fallback.
+	// Explicit Force TCP mode must never send UDP probes.
+	if (qusUdp && !NetworkConfig::TcpModeEnabled() && (bUdp || m_videoNegotiated)) {
 		Mumble::Protocol::PingData pingData;
 		pingData.timestamp                    = t;
 		pingData.requestAdditionalInformation = false;
@@ -673,6 +885,11 @@ void ServerHandler::sendPingInternal() {
 void ServerHandler::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qbaMsg) {
 	const char *ptr = qbaMsg.constData();
 	if (type == Mumble::Protocol::TCPMessageType::UDPTunnel) {
+		if (!qbaMsg.isEmpty() && static_cast< unsigned char >(ptr[0]) == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+			if (qbaMsg.size() <= static_cast< qsizetype >(Mumble::Protocol::MAX_UDP_PACKET_SIZE))
+				receiveVideo(reinterpret_cast< const unsigned char * >(ptr + 1), static_cast< int >(qbaMsg.size() - 1));
+			return;
+		}
 		// audio tunneled through tcp.
 		// since it could happen that we are receiving udp and tcp messages at the same time (e.g. the server used to
 		// send us packages via TCP but has now switched to UDP again and the first UDP packages arrive at the same time
@@ -741,6 +958,14 @@ void ServerHandler::disconnect() {
 }
 
 void ServerHandler::serverConnectionClosed(QAbstractSocket::SocketError err, const QString &reason) {
+	{
+		QMutexLocker lock(&m_videoMutex);
+		m_videoNegotiated = false;
+		m_outgoingVideo.clear();
+		m_pendingScreenAudio = 0;
+		screenAudioEnabled = false;
+		m_incomingVideo.clear();
+	}
 	changeState(ServerHandlerState::ConnectionOver);
 
 	Connection *c = cConnection.get();
@@ -864,6 +1089,11 @@ void ServerHandler::serverConnectionConnected() {
 	mpa.set_request_server_description(true);
 #ifdef USE_VIDEO_CODEC
 	mpa.set_video_protocol_revision(1);
+	mpa.set_screen_audio(true);
+	// A cached voice preference does not prove that video can reach this endpoint.
+	// Wait for a reply on this connection before advertising UDP playback.
+	mpa.set_video_tcp_only(true);
+	m_videoTcp = true;
 #endif
 	sendMessage(mpa);
 

@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "Server.h"
+#include "VideoTransport.h"
 
 #include "ACL.h"
 #include "Channel.h"
@@ -1023,7 +1024,7 @@ void Server::run() {
 				}
 				len -= 4;
 				if (len > 0 && buffer[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
-					relayVideoFragment(*u, buffer, len);
+					relayVideoFragment(*u, buffer, len, false);
 					continue;
 				}
 
@@ -1098,36 +1099,91 @@ bool Server::checkDecrypt(ServerUser *u, const unsigned char *encrypt, unsigned 
 	return false;
 }
 
-void Server::relayVideoFragment(ServerUser &source, const unsigned char *data, int size) {
-	// Called with the existing voice thread read lock. Never tunnel video implicitly.
+void Server::relayVideoFragment(ServerUser &source, const unsigned char *data, int size, bool tunneled) {
+	// Called with the existing voice thread read lock for either transport.
 	if (source.sState != ServerUser::Authenticated || !source.videoControl || !source.cChannel
-		|| source.bMute || source.bSuppress || size < 2 || source.m_videoIngressBucket.ratelimit(size))
+		|| source.bMute || source.bSuppress || size < 2)
 		return;
 
 	MumbleUDP::VideoFragment fragment;
 	if (!fragment.ParseFromArray(data + 1, size - 1) || !fragment.stream_id()
-		|| !fragment.fragment_count() || fragment.fragment_count() > 256
-		|| fragment.fragment_index() >= fragment.fragment_count()
-		|| fragment.payload().empty() || fragment.payload().size() > 960
-		|| (fragment.fragment_index() + 1 < fragment.fragment_count() && fragment.payload().size() != 960))
+		|| !VideoLimits::validFragment(fragment.fragment_index(), fragment.fragment_count(), fragment.payload().size()))
 		return;
 
 	QMutexLocker lock(&m_videoStreamsMutex);
-	const auto *stream = m_videoStreams.find(fragment.stream_id());
+	if (source.m_videoIngressBucket.ratelimit(size) || (tunneled && source.m_videoTcpIngressBucket.ratelimit(size)))
+		return;
+	auto *stream = m_videoStreams.find(fragment.stream_id());
 	if (!stream || stream->owner != source.uiSession || stream->channel != source.cChannel->iId)
 		return;
+	const bool audio = fragment.screen_audio();
+	if (audio) {
+		if (!source.screenAudio || stream->source != VideoStreams::Source::Display
+			|| !VideoLimits::validScreenAudio(fragment.fragment_index(), fragment.fragment_count(),
+											 fragment.keyframe(), fragment.payload().size())
+			|| source.m_screenAudioBucket.ratelimit(size))
+			return;
+	} else if (!fragment.fragment_index()) {
+		const auto &payload = fragment.payload();
+		const auto bytes = std::span(reinterpret_cast< const std::uint8_t * >(payload.data()), payload.size());
+		if (!VideoLimits::validFrameHeader(bytes, fragment.keyframe(), stream->width, stream->height))
+			return;
+	}
 
 	QByteArray cache;
-	for (auto session : stream->viewers) {
+	QByteArray tcpFrame;
+	bool collected = false;
+	for (const auto &[session, generation] : stream->viewers) {
 		auto *viewer = qhUsers.value(session);
 		if (!viewer || viewer->sState != ServerUser::Authenticated || !viewer->videoControl
-			|| viewer->cChannel != source.cChannel || viewer->aiUdpFlag.loadRelaxed() != 1
-			|| viewer->sUdpSocket == INVALID_SOCKET)
+			|| viewer->cChannel != source.cChannel)
 			continue;
-		if (m_videoEgressBucket.ratelimit(size))
-			break;
-		sendMessage(*viewer, data, size, cache, true);
+		if (audio && (!viewer->screenAudio || viewer->bDeaf || viewer->bSelfDeaf))
+			continue;
+		if (viewer->videoTcpOnly || viewer->sUdpSocket == INVALID_SOCKET) {
+			if (m_videoStreams.selectedStream(session) != fragment.stream_id())
+				continue;
+			if (!collected) {
+				collected = true;
+				auto wire = VideoTransport::tunnel(reinterpret_cast< const char * >(data), size);
+				tcpFrame = audio ? std::move(wire) : stream->tcp.add(fragment.frame_number(), fragment.fragment_index(),
+										   fragment.fragment_count(), std::move(wire), m_videoStreams.generation(),
+										   TcpVideoFrame::Clock::now(), fragment.keyframe());
+			}
+			if (!tcpFrame.isEmpty() && (audio || stream->tcp.accepts(generation))
+				&& !viewer->m_videoTcpEgressBucket.ratelimit(static_cast< int >(tcpFrame.size()))
+				&& !m_videoEgressBucket.ratelimit(static_cast< int >(tcpFrame.size())))
+				queueTcpVideo(session, fragment.stream_id(), generation, tcpFrame,
+							  audio ? TcpVideoFrame::Clock::now() + std::chrono::milliseconds(120) : stream->tcp.deadline());
+		} else if (!m_videoEgressBucket.ratelimit(size)) {
+			sendMessage(*viewer, data, size, cache, true);
+		}
 	}
+}
+
+void Server::queueTcpVideo(unsigned int session, unsigned int stream, std::uint64_t generation,
+						   const QByteArray &frame, TcpVideoFrame::Clock::time_point deadline) {
+	if (m_pendingTcpVideo.value(session) + frame.size() > 64 * 1024)
+		return;
+	m_pendingTcpVideo[session] += frame.size();
+	QMetaObject::invokeMethod(this, [this, session, stream, generation, frame, deadline]() {
+		QMutexLocker lock(&m_videoStreamsMutex);
+		auto &pending = m_pendingTcpVideo[session];
+		pending -= frame.size();
+		if (!pending)
+			m_pendingTcpVideo.remove(session);
+		if (TcpVideoFrame::Clock::now() >= deadline)
+			return;
+		const auto *route = m_videoStreams.find(stream);
+		auto *viewer = qhUsers.value(session);
+		if (!route || !viewer || !viewer->videoControl || viewer->sState != ServerUser::Authenticated
+			|| !viewer->cChannel || viewer->cChannel->iId != route->channel || !m_videoStreams.currentSubscription(stream, session, generation)
+			|| (!viewer->videoTcpOnly && viewer->sUdpSocket != INVALID_SOCKET)
+			|| m_videoStreams.selectedStream(session) != stream || viewer->pendingWriteBytes() + frame.size() > 64 * 1024)
+			return;
+		lock.unlock();
+		viewer->Connection::sendMessage(frame);
+	}, Qt::QueuedConnection);
 }
 
 void Server::sendMessage(ServerUser &u, const unsigned char *data, int len, QByteArray &cache, bool force) {
@@ -1830,7 +1886,11 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 
 		QReadLocker rl(&qrwlVoiceThread);
 
-		u->aiUdpFlag = 0;
+		const auto *data = reinterpret_cast< const unsigned char * >(qbaMsg.constData());
+		if (data[0] == Mumble::Protocol::VIDEO_FRAGMENT_PREFIX) {
+			relayVideoFragment(*u, data, static_cast< int >(len), true);
+			return;
+		}
 
 		m_tcpTunnelDecoder.setProtocolVersion(u->m_version);
 
@@ -1838,6 +1898,7 @@ void Server::message(Mumble::Protocol::TCPMessageType type, const QByteArray &qb
 				reinterpret_cast< const Mumble::Protocol::byte * >(qbaMsg.constData()),
 				static_cast< std::size_t >(qbaMsg.size())))) {
 			if (m_tcpTunnelDecoder.getMessageType() == Mumble::Protocol::UDPMessageType::Audio) {
+				u->aiUdpFlag = 0;
 				Mumble::Protocol::AudioData audioData = m_tcpTunnelDecoder.getAudioData();
 				// Allow all voice packets through by default.
 				bool ok = true;
@@ -2343,6 +2404,8 @@ void Server::clearACLCache(User *p) {
 				// Mirror a user's ability to speak in the current channel (by means of the ACLs) in the suppress
 				// property (not being allowed to speak -> suppressed and vice versa)
 				user->bSuppress = !maySpeak;
+				if (!maySpeak)
+					revokeVideo(user, true);
 
 				mpus.Clear();
 				mpus.set_session(user->uiSession);

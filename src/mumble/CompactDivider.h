@@ -28,11 +28,11 @@ public:
 	bool folded() const { return m_folded; }
 	int paneHeight() const { return m_height > 0 ? m_height : m_window.height() / 2; }
 
-	void applyHeight(bool compact) {
+	void applyHeight(bool compact, int minimumContentHeight = 110) {
 		if (compact) {
 			const int tabHeight = m_tabs.sizeHint().height();
 			const int available = qMax(tabHeight, m_window.contentsRect().height() - 180);
-			const int height    = folded() ? tabHeight : qMin(available, qMax(tabHeight + 110, paneHeight()));
+			const int height    = folded() ? tabHeight : qMin(available, qMax(tabHeight + minimumContentHeight, paneHeight()));
 			m_dock.setFixedHeight(height);
 		} else {
 			m_dock.setMaximumHeight(QWIDGETSIZE_MAX);

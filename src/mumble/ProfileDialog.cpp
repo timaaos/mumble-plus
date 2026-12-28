@@ -237,7 +237,7 @@ void ProfileDialog::validate() {
 					 && !tooLong);
 }
 
-QString ProfileDialog::hoverCard(const QIcon &avatar, const QString &name, const QString &description) {
+QString ProfileDialog::hoverCard(const QIcon &avatar, const QString &name, const QString &description, const QString &status) {
 	QBuffer png;
 	png.open(QIODevice::WriteOnly);
 	avatar.pixmap(96, 96).save(&png, "PNG");
@@ -250,5 +250,6 @@ QString ProfileDialog::hoverCard(const QIcon &avatar, const QString &name, const
 						  "src='data:image/png;base64,%1'/></td><td width='230' valign='middle'>"
 						  "<span style='font-size:16pt; font-weight:bold'>%2</span>%3</td></tr></table>")
 		.arg(QString::fromLatin1(png.data().toBase64()), name.toHtmlEscaped(),
-			 excerpt.isEmpty() ? QString() : QStringLiteral("<br/>") + excerpt.toHtmlEscaped());
+			 (status.isEmpty() ? QString() : QStringLiteral("<br/><b>") + status.toHtmlEscaped() + QStringLiteral("</b>"))
+				 + (excerpt.isEmpty() ? QString() : QStringLiteral("<br/>") + excerpt.toHtmlEscaped()));
 }

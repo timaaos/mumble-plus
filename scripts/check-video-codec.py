@@ -32,7 +32,7 @@ def decode(stream):
     return ffmpeg("-f", "ivf", "-i", "pipe:0", "-f", "framemd5", "pipe:1", data=stream)
 
 
-def check(width, height, fps, bitrate, seconds):
+def check(width, height, fps, bitrate, seconds, tcp=False):
     started = time.perf_counter()
     encoded = ffmpeg(
         "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate={fps}",
@@ -42,11 +42,18 @@ def check(width, height, fps, bitrate, seconds):
     )
     encode_time = time.perf_counter() - started
     packets = list(frames(encoded))
+    max_wire_bytes = 0
     rebuilt = bytearray(encoded[:32])
     for packet in packets:
         # Model a small payload budget. The IVF header stays local.
         payload = packet[12:]
         fragments = [payload[offset:offset + 960] for offset in range(0, len(payload), 960)]
+        if len(fragments) > 96:
+            raise ValueError("Frame exceeds the client fragment limit")
+        wire_bytes = len(payload) + len(fragments) * 64
+        max_wire_bytes = max(max_wire_bytes, wire_bytes)
+        if wire_bytes > (64000 if tcp else 96 * 1024):
+            raise ValueError(f"Frame exceeds the relay burst allowance: {wire_bytes} bytes")
         arrived = dict(reversed(list(enumerate(fragments))))
         rebuilt.extend(packet[:12])
         rebuilt.extend(b"".join(arrived[index] for index in range(len(fragments))))
@@ -68,7 +75,21 @@ def check(width, height, fps, bitrate, seconds):
     kbps = sum(len(packet) - 12 for packet in packets) * 8 / (1000 * seconds)
     digest = hashlib.sha256(b"".join(decoded)).hexdigest()[:12]
     print(f"{width}x{height}@{fps}: {len(decoded)} frames, {kbps:.0f} kb/s, "
-          f"encode wall time {encode_time:.2f}s, recovered at frame {keyframe}, checksum {digest}")
+          f"largest frame with overhead {max_wire_bytes} bytes, encode wall time {encode_time:.2f}s, recovered at frame {keyframe}, checksum {digest}")
+
+
+def check_image_content():
+    # Match the two-tone I420 input used by the packaged client check.
+    pixels = bytes([48]) * (640 * 180) + bytes([208]) * (640 * 180) + bytes([128]) * (640 * 180)
+    encoded = ffmpeg("-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "640x360", "-r", "15",
+                     "-i", "pipe:0", "-frames:v", "1", "-c:v", "libvpx", "-deadline", "realtime",
+                     "-cpu-used", "6", "-lag-in-frames", "0", "-b:v", "300k", "-f", "ivf", "pipe:1",
+                     data=pixels)
+    decoded = ffmpeg("-f", "ivf", "-i", "pipe:0", "-pix_fmt", "yuv420p", "-f", "rawvideo",
+                     "pipe:1", data=encoded)
+    if len(decoded) != len(pixels) or decoded[640 * 90] > 64 or decoded[640 * 270] < 192:
+        raise ValueError("VP8 round trip changed the two-tone image")
+    print("VP8 two-tone image passed")
 
 
 def main():
@@ -77,8 +98,11 @@ def main():
     args = parser.parse_args()
     if args.seconds < 2:
         parser.error("--seconds must be at least 2 to test keyframe recovery")
+    check_image_content()
     check(640, 360, 15, "300k", args.seconds)
     check(1280, 720, 10, "1200k", args.seconds)
+    check(640, 360, 15, "180k", args.seconds, tcp=True)
+    check(1280, 720, 10, "480k", args.seconds, tcp=True)
 
 
 if __name__ == "__main__":

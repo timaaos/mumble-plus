@@ -22,6 +22,16 @@ public:
 	ChannelSidebar(QTreeView *users, QAction &mute, QAction &deafen, QAction &settings, QWidget *parent);
 	void setUser(const QString &name, const QString &status);
 	void setProfileAtTop(bool top);
+	QToolButton *addSharingButton() {
+		auto *button = new QToolButton(&m_panel);
+		button->setAutoRaise(true);
+		button->setFixedSize(30, 34);
+		button->setIconSize(QSize(22, 22));
+		button->setPopupMode(QToolButton::InstantPopup);
+		button->setStyleSheet(QStringLiteral("QToolButton { padding: 0; margin: 0; border: none; } QToolButton::menu-indicator { width: 0; height: 0; image: none; }"));
+		m_controls.insertWidget(3, button);
+		return button;
+	}
 	void setSidebarLayout(bool enabled, bool minimal);
 
 	QRect profileRect() const { return QRect(mapToGlobal(m_panel.pos()), m_panel.size()); }

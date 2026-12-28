@@ -42,7 +42,11 @@ fetch_tool linuxdeploy "$deploy_hash"
 fetch_tool linuxdeploy-plugin-qt "$qt_hash"
 export PATH="$work:$PATH"
 export APPIMAGE_EXTRACT_AND_RUN=1
-QMAKE="$(command -v qmake6)"
+if [[ -n "${QT_ROOT_DIR:-}" ]]; then
+    QMAKE="$QT_ROOT_DIR/bin/qmake"
+else
+    QMAKE="$(command -v qmake6)"
+fi
 export QMAKE
 # linuxdeploy-plugin-qt defaults to XCB. Include the Wayland platform
 # plugins from this Qt build and the matching shell/graphics integrations.
@@ -59,17 +63,23 @@ if (( ${#wayland_plugins[@]} == 0 )); then
 fi
 EXTRA_PLATFORM_PLUGINS=$(IFS=';'; echo "${wayland_plugins[*]}")
 export EXTRA_PLATFORM_PLUGINS
-export EXTRA_QT_MODULES=waylandcompositor
+export EXTRA_QT_MODULES="waylandcompositor;multimedia"
+mkdir -p "$app/usr/plugins/multimedia"
+cp -L "$qt_plugins"/multimedia/*.so "$app/usr/plugins/multimedia/"
+test -f "$app/usr/plugins/multimedia/libffmpegmediaplugin.so"
 export LDAI_OUTPUT="$build/MumblePlus-$ARCH.AppImage"
 "./linuxdeploy-$ARCH.AppImage" --appdir "$app" -d MumblePlus.desktop -i mumbleplus.png \
     --plugin qt --output appimage
 test -s "$LDAI_OUTPUT"
+# Exercise the bundled backend without the runner's Qt or library search paths.
+unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH LD_LIBRARY_PATH
+export QT_MEDIA_BACKEND=ffmpeg
 # Exercise the packaged X11 backend even on a headless runner.
-QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=xcb timeout 60 xvfb-run -a "$LDAI_OUTPUT" --version
+QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=xcb timeout 60 xvfb-run -a "$LDAI_OUTPUT" --check-video
 
 # Test native Wayland independently of Xwayland and host Qt plugins.
 (
-    unset DISPLAY QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH WAYLAND_SOCKET
+    unset DISPLAY WAYLAND_SOCKET
     export XDG_RUNTIME_DIR="$work/runtime" WAYLAND_DISPLAY=mumbleplus-test
     mkdir -m 700 "$XDG_RUNTIME_DIR"
     weston --backend=headless-backend.so --no-config --idle-time=0 --socket="$WAYLAND_DISPLAY" &
@@ -81,5 +91,5 @@ QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=xcb timeout 60 xvfb-run -a "$LDAI_OUTPUT" --v
         sleep 0.1
     done
     test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-    QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=wayland timeout 60 "$LDAI_OUTPUT" --version
+    QT_DEBUG_PLUGINS=0 QT_QPA_PLATFORM=wayland timeout 60 "$LDAI_OUTPUT" --check-video
 )

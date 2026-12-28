@@ -1,5 +1,14 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
+  <qresource prefix="/themes/Ayu">
+    <file alias="Dark.qss">Palettes/Ayu/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Ayu/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Ayu/Dark.svg</file>
+    <file alias="Light.qss">Palettes/Ayu/Light.qss</file>
+    <file alias="OSX Light.qss">Palettes/Ayu/OSX Light.qss</file>
+    <file alias="Light.svg">Palettes/Ayu/Light.svg</file>
+    <file alias="theme.ini">Palettes/Ayu/theme.ini</file>
+  </qresource>
   <qresource prefix="/themes/Catppuccin">
     <file alias="Latte.qss">Palettes/Catppuccin/Latte.qss</file>
     <file alias="OSX Latte.qss">Palettes/Catppuccin/OSX Latte.qss</file>
@@ -21,11 +30,14 @@
     <file alias="Dark.svg">Palettes/Dracula/Dark.svg</file>
     <file alias="theme.ini">Palettes/Dracula/theme.ini</file>
   </qresource>
-  <qresource prefix="/themes/Discord">
-    <file alias="Dark.qss">Palettes/Discord/Dark.qss</file>
-    <file alias="OSX Dark.qss">Palettes/Discord/OSX Dark.qss</file>
-    <file alias="Dark.svg">Palettes/Discord/Dark.svg</file>
-    <file alias="theme.ini">Palettes/Discord/theme.ini</file>
+  <qresource prefix="/themes/Everforest">
+    <file alias="Dark.qss">Palettes/Everforest/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Everforest/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Everforest/Dark.svg</file>
+    <file alias="Light.qss">Palettes/Everforest/Light.qss</file>
+    <file alias="OSX Light.qss">Palettes/Everforest/OSX Light.qss</file>
+    <file alias="Light.svg">Palettes/Everforest/Light.svg</file>
+    <file alias="theme.ini">Palettes/Everforest/theme.ini</file>
   </qresource>
   <qresource prefix="/themes/Gruvbox">
     <file alias="Dark.qss">Palettes/Gruvbox/Dark.qss</file>
@@ -36,6 +48,42 @@
     <file alias="Light.svg">Palettes/Gruvbox/Light.svg</file>
     <file alias="theme.ini">Palettes/Gruvbox/theme.ini</file>
   </qresource>
+  <qresource prefix="/themes/Kanagawa">
+    <file alias="Dark.qss">Palettes/Kanagawa/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Kanagawa/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Kanagawa/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Kanagawa/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Monokai">
+    <file alias="Dark.qss">Palettes/Monokai/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Monokai/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Monokai/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Monokai/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Nord">
+    <file alias="Dark.qss">Palettes/Nord/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Nord/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Nord/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Nord/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/One Dark">
+    <file alias="Dark.qss">Palettes/One Dark/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/One Dark/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/One Dark/Dark.svg</file>
+    <file alias="theme.ini">Palettes/One Dark/theme.ini</file>
+  </qresource>
+  <qresource prefix="/themes/Rosé Pine">
+    <file alias="Main.qss">Palettes/Rosé Pine/Main.qss</file>
+    <file alias="OSX Main.qss">Palettes/Rosé Pine/OSX Main.qss</file>
+    <file alias="Main.svg">Palettes/Rosé Pine/Main.svg</file>
+    <file alias="Moon.qss">Palettes/Rosé Pine/Moon.qss</file>
+    <file alias="OSX Moon.qss">Palettes/Rosé Pine/OSX Moon.qss</file>
+    <file alias="Moon.svg">Palettes/Rosé Pine/Moon.svg</file>
+    <file alias="Dawn.qss">Palettes/Rosé Pine/Dawn.qss</file>
+    <file alias="OSX Dawn.qss">Palettes/Rosé Pine/OSX Dawn.qss</file>
+    <file alias="Dawn.svg">Palettes/Rosé Pine/Dawn.svg</file>
+    <file alias="theme.ini">Palettes/Rosé Pine/theme.ini</file>
+  </qresource>
   <qresource prefix="/themes/Solarized">
     <file alias="Dark.qss">Palettes/Solarized/Dark.qss</file>
     <file alias="OSX Dark.qss">Palettes/Solarized/OSX Dark.qss</file>
@@ -45,11 +93,11 @@
     <file alias="Light.svg">Palettes/Solarized/Light.svg</file>
     <file alias="theme.ini">Palettes/Solarized/theme.ini</file>
   </qresource>
-  <qresource prefix="/themes/Nord">
-    <file alias="Dark.qss">Palettes/Nord/Dark.qss</file>
-    <file alias="OSX Dark.qss">Palettes/Nord/OSX Dark.qss</file>
-    <file alias="Dark.svg">Palettes/Nord/Dark.svg</file>
-    <file alias="theme.ini">Palettes/Nord/theme.ini</file>
+  <qresource prefix="/themes/Tokyo Night">
+    <file alias="Dark.qss">Palettes/Tokyo Night/Dark.qss</file>
+    <file alias="OSX Dark.qss">Palettes/Tokyo Night/OSX Dark.qss</file>
+    <file alias="Dark.svg">Palettes/Tokyo Night/Dark.svg</file>
+    <file alias="theme.ini">Palettes/Tokyo Night/theme.ini</file>
   </qresource>
   <qresource prefix="/themes/Default">
     <file alias="Dark.preview.svg">Palettes/Classic/Dark.svg</file>

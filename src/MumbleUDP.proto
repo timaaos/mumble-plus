@@ -87,6 +87,8 @@ message Ping {
 // Encoded fragment for an authorized stream. Murmur assigns stream IDs and
 // registers the codec and source in the reliable control channel.
 message VideoFragment {
+	// One separately sequenced 20 ms Opus packet, never a VP8 fragment.
+	bool screen_audio = 7;
 	uint32 stream_id = 1;
 	uint64 frame_number = 2;
 	uint32 fragment_index = 3;

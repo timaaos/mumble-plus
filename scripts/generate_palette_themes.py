@@ -42,6 +42,12 @@ LIGHT = {
 }
 
 
+def is_light(colors):
+    base = colors["base"].lstrip("#")
+    r, g, b = (int(base[i:i+2], 16) / 255 for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+
+
 def recolor(source, colors, light):
     roles = LIGHT if light else DARK
     replacements = {code: role for role, codes in roles.items() for code in codes.split()}
@@ -81,7 +87,7 @@ def main():
         for name, colors in styles.items():
             if set(colors) != tokens or not all(re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in colors.values()):
                 raise ValueError(f"Invalid palette: {family}/{name}")
-            light = name in {"Light", "Latte"}
+            light = is_light(colors)
             base = "Lite" if light else "Dark"
             for prefix in ("", "OSX "):
                 source = (defaults / f"{prefix}{base}.qss").read_text(encoding="utf-8")
@@ -91,7 +97,7 @@ def main():
             generated[directory / family / f"{name}.svg"] = re.sub(
                 r"@([a-z_]+)@", lambda match: colors[match.group(1)], preview)
             config.extend([f"[{name}]", f"name={name}", f"qss={name}.qss", f"qss_MAC=OSX {name}.qss", f"preview={name}.svg"])
-            icon = "#a1acff" if family == "Discord" else colors["accent"]
+            icon = colors["accent"]
             alert = "#ac183d" if light else "#ff7887"
             config.extend([f"panel={colors['window']}", f"icon={icon}", f"avatar={colors['avatar']}",
                            "avatarText=" + ("#161623" if light else "#ffffff"), f"speaking={colors['speaking']}",

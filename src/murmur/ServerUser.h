@@ -18,6 +18,7 @@
 #include "MumbleProtocol.h"
 #include "ServerUserInfo.h"
 #include "Timer.h"
+#include "VideoLimits.h"
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QStringList>
@@ -121,7 +122,10 @@ protected:
 public:
 	enum State { Rejected, Connected, Authenticating, Authenticated };
 	std::atomic< State > sState;
+	std::atomic_bool screenAudio{ false };
 	std::atomic_bool videoControl{ false };
+	std::atomic_bool videoTcpOnly{ false };
+	// Used on the voice thread while holding the video registry mutex.
 	std::atomic< bool > was_authenticated = false;
 	ClientType m_clientType;
 	operator QString() const;
@@ -161,7 +165,13 @@ public:
 	LeakyBucket leakyBucket;
 	LeakyBucket m_pluginMessageBucket;
 	LeakyBucket m_videoControlBucket{ 10, 20 };
-	LeakyBucket m_videoIngressBucket{ 400000, 32000 };
+	LeakyBucket m_videoTransportBucket{ 2, 4 };
+	LeakyBucket m_videoKeyframeBucket{ 2, 2 };
+	// A 720p VP8 keyframe can exceed 32 KiB before fragmentation.
+	LeakyBucket m_screenAudioBucket{ 16000, 1600 };
+	LeakyBucket m_videoIngressBucket{ 400000, VideoLimits::UdpBurstBytes };
+	LeakyBucket m_videoTcpIngressBucket{ 100000, VideoLimits::TcpBurstBytes };
+	LeakyBucket m_videoTcpEgressBucket{ 100000, VideoLimits::TcpBurstBytes };
 
 	int iLastPermissionCheck;
 	QMap< int, unsigned int > qmPermissionSent;

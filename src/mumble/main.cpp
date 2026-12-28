@@ -37,6 +37,14 @@
 #include "EnvUtils.h"
 #include "License.h"
 #include "MumbleApplication.h"
+#ifdef USE_VIDEO_CODEC
+# include "VideoEncoder.h"
+# include <QCamera>
+# include <QWindowCapture>
+# include <QMediaCaptureSession>
+# include <QScreenCapture>
+# include <QVideoSink>
+#endif
 #include "NetworkConfig.h"
 #include "PluginInstaller.h"
 #include "PluginManager.h"
@@ -228,6 +236,9 @@ struct CLIOptions {
 	bool startHiddenInTray        = false;
 	bool printTranslationDirs     = false;
 	bool quit                     = false;
+#ifdef USE_VIDEO_CODEC
+	bool checkVideo               = false;
+#endif
 	bool showLicense              = false;
 	bool showAuthors              = false;
 	bool showThirdPartyLicenses   = false;
@@ -264,6 +275,10 @@ CLIOptions parseCLI(int argc, char **argv) {
 
 	CLI::App app("Mumble Client");
 	app.set_version_flag("--version", Version::getRelease().toStdString());
+#ifdef USE_VIDEO_CODEC
+	app.add_flag("--check-video", options.checkVideo, "Test video initialization and VP8 without recording.")
+		->group(CLIOptions::CLI_DEBUG_SECTION);
+#endif
 	app.add_flag("--license", options.showLicense, "Show the Mumble license.")->group(CLIOptions::CLI_ABOUT_SECTION);
 	app.add_flag("--authors", options.showAuthors, "Show the Mumble authors.")->group(CLIOptions::CLI_ABOUT_SECTION);
 	app.add_flag("--third-party-licenses", options.showThirdPartyLicenses,
@@ -385,6 +400,55 @@ CLIOptions parseCLI(int argc, char **argv) {
 	return options;
 }
 
+#ifdef USE_VIDEO_CODEC
+static int checkVideoSupport() {
+	QScreenCapture screen;
+	QWindowCapture window;
+	QCamera camera;
+	QVideoSink sink;
+	QMediaCaptureSession session;
+	session.setScreenCapture(&screen);
+	session.setVideoSink(&sink);
+	if (screen.error() != QScreenCapture::NoError || session.screenCapture() != &screen) {
+		std::cerr << "Qt screen capture initialization failed: " << screen.errorString().toStdString() << std::endl;
+		return 1;
+	}
+	session.setScreenCapture(nullptr);
+	session.setWindowCapture(&window);
+	if (window.error() != QWindowCapture::NoError || session.windowCapture() != &window) {
+		std::cerr << "Qt window capture initialization failed: " << window.errorString().toStdString() << std::endl;
+		return 1;
+	}
+	session.setWindowCapture(nullptr);
+	session.setCamera(&camera);
+	if (session.camera() != &camera) {
+		std::cerr << "Qt camera initialization failed" << std::endl;
+		return 1;
+	}
+	auto encoder = VideoEncoder::create(640, 360, 15, 300000);
+	auto decoder = VideoDecoder::create(640, 360);
+	if (!encoder || !decoder) {
+		std::cerr << "VP8 codec initialization failed. Check FFmpeg and libvpx support." << std::endl;
+		return 1;
+	}
+	std::vector< std::uint8_t > pixels(640 * 360 * 3 / 2, 128);
+	std::fill_n(pixels.begin(), 640 * 180, 48);
+	std::fill_n(pixels.begin() + 640 * 180, 640 * 180, 208);
+	const auto packet = encoder->encode(pixels, true);
+	if (!packet || !packet->keyframe) {
+		std::cerr << "VP8 keyframe encoding failed" << std::endl;
+		return 1;
+	}
+	const auto decoded = decoder->decode(packet->bytes);
+	if (!decoded || decoded->size() != pixels.size() || (*decoded)[640 * 90] > 64
+		|| (*decoded)[640 * 270] < 192) {
+		std::cerr << "VP8 round trip failed" << std::endl;
+		return 1;
+	}
+	return 0;
+}
+#endif
+
 int main(int argc, char **argv) {
 	int res = 0;
 
@@ -422,6 +486,11 @@ int main(int argc, char **argv) {
 	if (options.quit) {
 		return options.exitCode;
 	}
+
+#ifdef USE_VIDEO_CODEC
+	if (options.checkVideo)
+		return checkVideoSupport();
+#endif
 
 	// This argument has to be parsed first, since it's value is needed to create the global struct,
 	// which other switches are modifying. If it is parsed first, the order of the arguments does not matter.

@@ -68,10 +68,15 @@
 #include "VoiceRecorderDialog.h"
 #ifdef USE_VIDEO
 #	include "VideoPreview.h"
+#	ifdef USE_VIDEO_CODEC
+#		include "ScreenAudio.h"
+#include "SkinColors.h"
+#	endif
 #	include <QtWidgets/QSplitter>
 #	include <QtWidgets/QTabBar>
 #	include "CompactDivider.h"
 #	include <QtWidgets/QVBoxLayout>
+#	include <QtWidgets/QToolButton>
 #endif
 #include "Global.h"
 
@@ -522,7 +527,7 @@ void MainWindow::setupGui() {
 	m_videoPreview  = std::make_unique< VideoPreview >(m_videoSplitter.get());
 	m_videoSplitter->addWidget(m_videoPreview.get());
 	m_videoSplitter->addWidget(qteLog);
-	m_videoSplitter->setCollapsible(0, false);
+	m_videoSplitter->setCollapsible(0, true);
 	m_videoSplitter->setCollapsible(1, false);
 	m_videoSplitter->setStretchFactor(0, 3);
 	m_videoSplitter->setStretchFactor(1, 1);
@@ -535,11 +540,13 @@ void MainWindow::setupGui() {
 	m_contentTabs->setStyleSheet(QStringLiteral("QTabBar::tab { border: none; }"));
 	m_contentTabs->addTab(tr("Chat"));
 	m_contentTabs->addTab(tr("Video"));
+	m_contentTabs->setTabVisible(1, false);
 	m_contentTabs->hide();
-	m_videoHint = new QLabel(tr("Choose a source from the Video menu to start a local preview."), content);
-	m_videoHint->setStyleSheet(QStringLiteral("background: palette(base); border-radius: 10px; padding: 12px;"));
- m_videoHint->setWordWrap(true);
-	m_videoHint->setAlignment(Qt::AlignCenter);
+	auto *placeholderText = new QLabel(tr("No active streams"), content);
+	placeholderText->setAlignment(Qt::AlignCenter);
+	m_videoHint = placeholderText;
+	m_videoHint->setObjectName(QStringLiteral("videoSourcePicker"));
+	m_videoHint->setStyleSheet(QStringLiteral("QLabel#videoSourcePicker { background: palette(base); border-radius: 10px; }"));
 	m_videoHint->hide();
 	m_divider = new CompactDivider(*this, *qdwLog, *m_contentTabs, [this]() { updateCompactLayout(); });
 	layout->addWidget(m_contentTabs);
@@ -560,52 +567,192 @@ void MainWindow::setupGui() {
 	});
 	connect(m_videoPreview.get(), &VideoPreview::previewVisible, this, [this](bool visible) {
 		const bool placeholder = m_compact && !m_divider->folded() && m_contentTabs->currentIndex() == 1 && !visible;
-		m_videoHint->setVisible(placeholder);
+		m_videoHint->setVisible(m_serverVideo && placeholder);
 		m_videoSplitter->setVisible(!placeholder && !(m_compact && m_divider->folded()));
+		if (m_compact && m_contentTabs->currentIndex() == 1)
+			m_divider->applyHeight(true, visible ? m_videoPreview->minimumHeight() : 110);
 	});
-	QMenu *videoMenu = menubar->addMenu(tr("&Video"));
+	auto *videoMenu = menubar->addMenu(tr("&Video"));
+	m_videoMenu = videoMenu;
 	menubar->insertMenu(qmConfig->menuAction(), videoMenu);
+	videoMenu->menuAction()->setVisible(false);
+#ifdef USE_VIDEO_CODEC
+	auto *stopSharing = videoMenu->addAction(tr("Stop sharing"), m_videoPreview.get(), &VideoPreview::stopSharing);
+	stopSharing->setVisible(false);
+	connect(m_videoPreview.get(), &VideoPreview::sharingChanged, stopSharing, &QAction::setVisible);
+	using VideoControl = MumbleProto::VideoControl;
+	connect(m_videoPreview.get(), &VideoPreview::publishRequested, this,
+			[this](bool camera, QSize size, unsigned int request, unsigned int channel, const QByteArray &preview) {
+		if (!m_serverVideo || !Global::get().sh)
+			return;
+		VideoControl message;
+		message.set_operation(VideoControl::PUBLISH);
+		message.set_request_id(request);
+		message.set_channel_id(channel);
+		message.set_source(camera ? VideoControl::CAMERA : VideoControl::DISPLAY);
+		message.set_width(static_cast< unsigned int >(size.width()));
+		message.set_height(static_cast< unsigned int >(size.height()));
+		if (!preview.isEmpty())
+			message.set_preview_rgb(preview.toStdString());
+		Global::get().sh->sendMessage(message);
+	});
+	connect(m_videoPreview.get(), &VideoPreview::publishStopped, this, [this](unsigned int stream) {
+		if (!m_serverVideo || !Global::get().sh)
+			return;
+		m_screenAudio->stop(stream);
+		Global::get().sh->cancelVideoFrames(stream);
+		VideoControl message;
+		message.set_operation(VideoControl::STOP);
+		message.set_stream_id(stream);
+		Global::get().sh->sendMessage(message);
+	});
+	connect(m_videoPreview.get(), &VideoPreview::encodedFrame, this,
+			[this](unsigned int stream, quint64 number, bool keyframe, const QByteArray &bytes) {
+		auto *handler = Global::get().sh.get();
+		if (!m_serverVideo || !handler)
+			return;
+		handler->queueVideoFrame(stream, number, keyframe, bytes);
+	});
+#endif
+	auto *panel = videoMenu->addAction(tr("Show video panel"));
+	panel->setCheckable(true);
+	panel->setChecked(true);
+	connect(panel, &QAction::triggered, this, [this](bool open) {
+		if (m_compact)
+			return;
+		if (!open)
+			m_videoHeight = m_videoSplitter->sizes().first();
+		m_desktopVideoFolded = !open;
+		const int total = m_videoSplitter->height();
+		const int target = open ? (m_videoHeight > 0 ? qMin(m_videoHeight, total * 9 / 10) : total * 2 / 3) : 0;
+		m_videoSplitter->setSizes({ target, total - target });
+		m_videoPreview->setGridFolded(!open);
+	});
+	connect(m_videoSplitter.get(), &QSplitter::splitterMoved, this, [this, panel]() {
+		if (m_compact || !m_serverVideo)
+			return;
+		const int height = m_videoSplitter->sizes().first();
+		if (height > 0)
+			m_videoHeight = height;
+		m_desktopVideoFolded = height == 0;
+		panel->setChecked(!m_desktopVideoFolded);
+		m_videoPreview->setGridFolded(m_desktopVideoFolded);
+	});
 	m_videoStreamsMenu = videoMenu->addMenu(tr("Channel streams"));
+	connect(m_videoStreamsMenu, &QMenu::triggered, this, [this, panel](QAction *stream) {
+		if (!m_compact && m_desktopVideoFolded && stream->isChecked())
+			panel->trigger();
+	});
 	m_videoStreamsMenu->menuAction()->setVisible(false);
-	connect(this, &MainWindow::disconnectedFromServer, this, [this]() {
+	connect(videoMenu, &QMenu::aboutToShow, this, [this, panel]() {
+		panel->setVisible(!m_compact);
+	});
+	connect(this, &MainWindow::disconnectedFromServer, this, [this, videoMenu]() {
 		m_serverVideo = false;
+		videoMenu->menuAction()->setVisible(false);
+		m_contentTabs->setTabVisible(1, false);
+		m_contentTabs->setCurrentIndex(0);
+		pmModel->clearVideoStream();
+		for (auto *action : m_videoStreamsMenu->actions())
+			action->setChecked(false);
+		m_videoPreview->setSharingAvailable(false);
 		m_videoStreamsMenu->clear();
 		m_videoStreamsMenu->menuAction()->setVisible(false);
 	});
-	videoMenu->addAction(tr("Preview screen…"), this, [this]() {
+	connect(m_videoPreview.get(), &VideoPreview::sourceRequested, this, [this, panel]() {
+		if (!m_compact && m_desktopVideoFolded)
+			panel->trigger();
 		if (m_compact) {
 			m_contentTabs->setCurrentIndex(1);
 			m_divider->expand();
 		}
-		m_videoPreview->previewScreen();
 	});
-	videoMenu->addAction(tr("Preview window…"), this, [this]() {
-		if (m_compact) {
-			m_contentTabs->setCurrentIndex(1);
-			m_divider->expand();
-		}
-		m_videoPreview->previewWindow();
-	});
-	videoMenu->addAction(tr("Preview camera…"), this, [this]() {
-		if (m_compact) {
-			m_contentTabs->setCurrentIndex(1);
-			m_divider->expand();
-		}
-		m_videoPreview->previewCamera();
-	});
-	videoMenu->addAction(tr("Preview video grid…"), this, [this]() {
-		if (m_compact) {
-			m_contentTabs->setCurrentIndex(1);
-			m_divider->expand();
-		}
-		m_videoPreview->showGridDemo();
-	});
-	videoMenu->addSeparator();
-	videoMenu->addAction(tr("Stop preview"), m_videoPreview.get(), &VideoPreview::stop);
+#ifdef USE_VIDEO_CODEC
+	auto *shareButton = m_sidebar->addSharingButton();
+	auto *shareMenu = new QMenu(shareButton);
+	shareButton->setMenu(shareMenu);
+	auto *screen = m_videoPreview->screenAction();
+	auto *camera = m_videoPreview->cameraAction();
+	auto refreshShare = [shareButton, screen, camera]() {
+		shareButton->setVisible(screen->isVisible() || camera->isVisible());
+		auto colors = shareButton->palette();
+		colors.setColor(QPalette::ButtonText, SkinColors::icon);
+		const bool active = screen->isChecked() || camera->isChecked();
+		shareButton->setIcon(VideoPreview::controlIcon(camera->isChecked() && !screen->isChecked()
+														? VideoPreview::ControlIcon::Camera : VideoPreview::ControlIcon::Screen,
+													colors, active));
+		shareButton->setToolTip(screen->toolTip() + QLatin1Char('\n') + camera->toolTip());
+		shareButton->setAccessibleName(screen->text() + QStringLiteral(", ") + camera->text());
+	};
+	for (auto *action : { screen, camera }) {
+		videoMenu->addAction(action);
+		shareMenu->addAction(action);
+		connect(action, &QAction::changed, shareButton, refreshShare);
+	}
+	refreshShare();
+	m_screenAudio = new ScreenAudioSender(shareMenu, videoMenu);
+	connect(this, &MainWindow::disconnectedFromServer, m_screenAudio, [this]() { m_screenAudio->stop(); });
+#endif
 	connect(this, &MainWindow::disconnectedFromServer, m_videoPreview.get(), &VideoPreview::stop);
 #endif
 
 	pmModel = new UserModel(qtvUsers);
+#ifdef USE_VIDEO
+	auto *roster = new QTimer(this);
+	roster->setSingleShot(true);
+	auto scheduleRoster = [roster]() {
+		if (!roster->isActive())
+			roster->start(0);
+	};
+	auto updateTile = [this](ClientUser *user) {
+		if (!user || !m_videoPreview->hasParticipant(user->uiSession))
+			return;
+		const bool deaf = user->bSelfDeaf || user->bDeaf;
+		const bool muted = user->bSelfMute || user->bMute || user->bSuppress;
+		QIcon status;
+		if (deaf)
+			status = user->bDeaf ? qiIconDeafServer : qiIconDeafSelf;
+		else if (muted)
+			status = user->bSuppress ? qiIconMuteSuppressed : user->bMute ? qiIconMuteServer : qiIconMuteSelf;
+		m_videoPreview->updateParticipant(user->uiSession, user->qsName, pmModel->avatarFor(user), status,
+										 deaf ? tr("Deafened") : muted ? tr("Muted") : QString());
+	};
+	connect(roster, &QTimer::timeout, this, [this, updateTile]() {
+		auto *self = ClientUser::get(Global::get().uiSession);
+		if (!m_serverVideo || !self || !self->cChannel)
+			return;
+		QSet< unsigned int > sessions;
+		for (auto *member : self->cChannel->qlUsers) {
+			auto *user = ClientUser::get(member->uiSession);
+			if (user && !user->cameraStream && !user->displayStream)
+				sessions.insert(user->uiSession);
+		}
+		m_videoPreview->setParticipants(sessions);
+		for (unsigned int session : sessions)
+			updateTile(ClientUser::get(session));
+		m_videoPreview->showStreamOffers();
+	});
+	connect(this, &MainWindow::serverSynchronized, this, scheduleRoster);
+	connect(this, &MainWindow::disconnectedFromServer, this, [this, roster]() {
+		roster->stop();
+		m_videoPreview->setParticipants({});
+	});
+	connect(pmModel, &UserModel::userAdded, this, scheduleRoster);
+	connect(pmModel, &UserModel::userRemoved, this, scheduleRoster);
+	connect(pmModel, &UserModel::userMoved, this, scheduleRoster);
+	connect(pmModel, &UserModel::avatarChanged, this, updateTile);
+	connect(pmModel, &UserModel::dataChanged, this, [this, scheduleRoster, updateTile](const QModelIndex &row) {
+		auto *user = pmModel->getUser(row);
+		auto *self = ClientUser::get(Global::get().uiSession);
+		if (!user || !self || user->cChannel != self->cChannel)
+			return;
+		const bool needsTile = !user->cameraStream && !user->displayStream;
+		if (needsTile != m_videoPreview->hasParticipant(user->uiSession))
+			scheduleRoster();
+		else
+			updateTile(user);
+	});
+#endif
 	connect(pmModel, &UserModel::dataChanged, this, [this]() { updateSidebar(); });
 	connect(pmModel, &UserModel::avatarChanged, this, [this](ClientUser *user) {
 		qtvUsers->update(pmModel->index(user));
@@ -2968,7 +3115,7 @@ void MainWindow::updateCompactLayout() {
 #ifdef USE_VIDEO
 	if (changed && compact) {
 		const QSignalBlocker blocker(m_contentTabs);
-		m_contentTabs->setCurrentIndex(m_videoPreview->isHidden() ? 0 : 1);
+		m_contentTabs->setCurrentIndex(m_serverVideo && (!m_videoPreview->isHidden() || m_videoPreview->isSharing()) ? 1 : 0);
 	}
 	const bool folded = compact && m_divider->folded();
 	if (m_contentTabs->property("folded").toBool() != folded) {
@@ -2976,11 +3123,15 @@ void MainWindow::updateCompactLayout() {
 		m_contentTabs->setStyleSheet(folded ? QStringLiteral("QTabBar::tab, QTabBar::tab:selected { background: palette(base); color: palette(text); border: none; } QTabBar::tab:hover { background: palette(button); }")
 			: QStringLiteral("QTabBar::tab { border: none; }"));
 	}
-	const bool video  = compact && !folded && m_contentTabs->currentIndex() == 1;
+	const bool video  = m_serverVideo && compact && !folded && m_contentTabs->currentIndex() == 1;
 	m_contentTabs->setVisible(compact);
-	if (compact && !video && !m_videoPreview->isHidden()) {
-		m_videoPreview->stop();
-	}
+	m_videoSplitter->setCollapsible(0, !compact);
+	m_videoPreview->setPanelSuspended(compact && !video);
+	m_videoPreview->setGridFolded(!compact && m_desktopVideoFolded);
+	if (changed && m_desktopVideoFolded)
+		m_videoSplitter->setSizes({ compact ? 1 : 0, 1 });
+	if (video || (changed && !compact && m_serverVideo))
+		m_videoPreview->showStreamOffers();
 	// The compact divider owns the combined height of the log and composer.
 	// Keep the editor inside the same dock so switching tabs cannot move it.
 	if (compact && qdwChat->widget() == qteChat) {
@@ -2993,11 +3144,11 @@ void MainWindow::updateCompactLayout() {
 		qteChat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::MinimumExpanding);
 	}
 	const bool placeholder = video && m_videoPreview->isHidden();
-	m_videoHint->setVisible(placeholder);
+	m_videoHint->setVisible(m_serverVideo && placeholder);
 	qteLog->setVisible(!video && !folded);
 	qteChat->setVisible(!video && !folded);
 	m_videoSplitter->setVisible(!folded && !placeholder);
-	m_divider->applyHeight(compact);
+	m_divider->applyHeight(compact, video && !placeholder ? m_videoPreview->minimumHeight() : 110);
 #endif
 	m_sidebar->setMaximumWidth(sidebar && !compact ? 380 : QWIDGETSIZE_MAX);
 	if (sidebar) {

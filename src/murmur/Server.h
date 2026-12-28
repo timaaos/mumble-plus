@@ -511,8 +511,12 @@ public:
 	QMutex m_videoStreamsMutex;
 	VideoStreams m_videoStreams;
 	LeakyBucket m_videoEgressBucket{ 4000000, 160000 };
-	void relayVideoFragment(ServerUser &source, const unsigned char *data, int size);
-	void revokeVideo(ServerUser *user);
+	void relayVideoFragment(ServerUser &source, const unsigned char *data, int size, bool tunneled);
+	void queueTcpVideo(unsigned int session, unsigned int stream, std::uint64_t generation, const QByteArray &frame,
+					   TcpVideoFrame::Clock::time_point deadline);
+	QHash< unsigned int, qsizetype > m_pendingTcpVideo;
+	void revokeVideo(ServerUser *user, bool publicationsOnly = false);
+	void notifyVideoViewers(std::uint32_t id, bool requestKeyframe);
 	void sendVideoCatalog(ServerUser *user);
 	void notifyVideoChannel(Channel *channel, const MumbleProto::VideoControl &message);
 

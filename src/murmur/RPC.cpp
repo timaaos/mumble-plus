@@ -68,6 +68,8 @@ void Server::setUserState(User *pUser, Channel *cChannel, bool mute, bool deaf, 
 		pUser->bDeaf     = deaf;
 		pUser->bMute     = mute;
 		pUser->bSuppress = suppressed;
+		if (mute || suppressed)
+			revokeVideo(static_cast< ServerUser * >(pUser), true);
 	}
 
 	pUser->bPrioritySpeaker = prioritySpeaker;

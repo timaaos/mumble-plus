@@ -9,12 +9,18 @@ themes. The gallery works offline. Restart Mumble if prompted.
 
 Included palettes:
 
+- Ayu: Dark and Light.
 - Catppuccin: Latte, Frappe, Macchiato, Mocha.
 - Dracula: Dark.
-- Discord: Dark, inspired by Discord's familiar charcoal and blurple colors.
-- Nord: Dark, inspired by Nord's Polar Night and Frost colors.
+- Everforest: Dark and Light.
 - Gruvbox: Light and Dark.
+- Kanagawa: Dark.
+- Monokai: Dark.
+- Nord: Dark, inspired by Nord's Polar Night and Frost colors.
+- One Dark: Dark.
+- Rosé Pine: Main, Moon and Dawn.
 - Solarized: Light and Dark, with small contrast adjustments for widget text.
+- Tokyo Night: Dark.
 
 Mumble's original Lite and Dark styles remain available. Existing user themes
 and `user.qss` keep their usual override behavior. The palette pack keeps default Mumble
@@ -52,16 +58,22 @@ python3 scripts/generate_palette_themes.py --check
 
 The generated files are committed so building the application requires neither
 Sass nor a palette download. The generator uses only Python's standard library.
-Generated styles retain the original default theme license and credits. Palette names and color references are credited below; the
-Discord and Nord variants are adaptations, not official integrations.
+Generated styles retain the original default theme license and credits. Palette names and color references are credited below; the Nord variant is an adaptation, not an official integration.
 
 ## Color references
 
+- [Ayu palette](https://github.com/ayu-theme/ayu-colors).
 - [Catppuccin palette](https://github.com/catppuccin/palette), palette version 1.8.0.
 - [Dracula palette specification](https://spec.draculatheme.com/).
-- [Nord palette](https://www.nordtheme.com/docs/colors-and-palettes).
+- [Everforest palette](https://github.com/sainnhe/everforest).
 - [Gruvbox](https://github.com/morhetz/gruvbox).
+- [Kanagawa palette](https://github.com/rebelot/kanagawa.nvim).
+- [Monokai palette](https://monokai.pro/).
+- [Nord palette](https://www.nordtheme.com/docs/colors-and-palettes).
+- [One Dark palette](https://github.com/atom/atom/tree/master/packages/one-dark-ui).
+- [Rosé Pine palette](https://rosepinetheme.com/palette/).
 - [Solarized](https://ethanschoonover.com/solarized/).
+- [Tokyo Night palette](https://github.com/folke/tokyonight.nvim).
 
 Some muted/background colors are adjusted for readable disabled text and widget
 boundaries. The templates retain keyboard-focus borders and explicit selected

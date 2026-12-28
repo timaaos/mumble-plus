@@ -26,6 +26,9 @@ env:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +62,7 @@ jobs:
       if: matrix.type == 'static'
       with:
           path: '${{ env.MUMBLE_ENVIRONMENT_DIR }}'
-          key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}
+          key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}-video-v1
 
     - uses: hendrikmuhs/ccache-action@v1.2.24
       with:
@@ -71,6 +74,15 @@ jobs:
           type: ${{ matrix.type }}
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
+
+    - name: Install Qt with Multimedia for Linux video
+      if: runner.os == 'Linux'
+      uses: jurplel/install-qt-action@v4
+      with:
+        version: '6.8.3'
+        host: ${{ matrix.arch == 'arm64' && 'linux_arm64' || 'linux' }}
+        modules: 'qtmultimedia'
+        cache: true
 
     - name: Install static giflib for Windows
       if: runner.os == 'Windows'
@@ -91,6 +103,49 @@ jobs:
         echo "GIF_INCLUDE_DIR=$(brew --prefix giflib)/include" >> "$GITHUB_ENV"
         echo "GIF_LIBRARY=$(brew --prefix giflib)/lib/libgif.a" >> "$GITHUB_ENV"
 
+    - name: Check Linux video dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        "$QT_ROOT_DIR/bin/qmake" -query QT_VERSION
+        pkg-config --modversion libavcodec libavutil libswscale
+        ffmpeg -hide_banner -encoders 2>/dev/null | grep -w libvpx
+        test -d "$QT_ROOT_DIR/lib/cmake/Qt6MultimediaWidgets"
+
+    - name: Install video dependencies into the desktop build environment
+      if: matrix.type == 'static'
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$MUMBLE_ENVIRONMENT_DIR"
+        prefix="$root/installed/$MUMBLE_VCPKG_TRIPLET"
+        if [[ -z "$(find "$prefix" -name Qt6MultimediaConfig.cmake -print -quit)" ||
+              ! -f "$prefix/lib/pkgconfig/libavcodec.pc" || ! -d "$prefix/tools/pkgconf" ]]; then
+          source_dir="$RUNNER_TEMP/video-vcpkg"
+          git clone --filter=blob:none --no-checkout https://github.com/mumble-voip/vcpkg.git "$source_dir"
+          git -C "$source_dir" checkout --detach "$MUMBLE_ENVIRONMENT_COMMIT"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            "$source_dir/bootstrap-vcpkg.bat" -disableMetrics
+          else
+            "$source_dir/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+          "$source_dir/vcpkg" install --classic --triplet "$MUMBLE_VCPKG_TRIPLET" \
+            "--x-install-root=$root/installed" qtmultimedia 'ffmpeg[avcodec,swscale,vpx]' pkgconf
+        fi
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          prefix=$(cygpath -m "$prefix")
+          echo "PKG_CONFIG=$prefix/tools/pkgconf/pkgconf.exe" >> "$GITHUB_ENV"
+        else
+          echo "PKG_CONFIG=$prefix/tools/pkgconf/pkgconf" >> "$GITHUB_ENV"
+        fi
+        echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
+        for module in Qt6Multimedia Qt6MultimediaWidgets; do
+          test -n "$(find "$prefix" -name "${module}Config.cmake" -print -quit)"
+        done
+        test -f "$prefix/lib/pkgconfig/libavcodec.pc"
+        test -f "$prefix/lib/pkgconfig/libavutil.pc"
+        test -f "$prefix/lib/pkgconfig/libswscale.pc"
+
     - name: Build
       run: ./.github/workflows/build.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}"
       shell: bash
@@ -100,11 +155,69 @@ jobs:
     - name: Test
       working-directory: ${{ github.workspace }}/build
       shell: bash
-      run: ctest --output-on-failure -C $BUILD_TYPE
+      run: |
+        ctest --output-on-failure -C "$BUILD_TYPE" --no-tests=error -R '^TestVideoPreview$'
+        ctest --output-on-failure -C "$BUILD_TYPE" -E '^TestVideoPreview$'
+      env:
+        QT_QPA_PLATFORM: offscreen
+
+    - name: Capture and decode a virtual 720p desktop
+      if: runner.os == 'Linux'
+      run: |
+        timeout 30 xvfb-run -a -s "-screen 0 1280x720x24" \
+          env QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR=1 QT_MEDIA_BACKEND=ffmpeg MUMBLE_TEST_XVFB=1 \
+          build/tests/TestVideoPreview captureVirtualDesktop
+
+    - name: Check VP8 frame sizes and recovery for UDP and TCP
+      if: runner.os == 'Linux'
+      run: python3 scripts/check-video-codec.py
+
+    - name: Verify mixed-client video relay on loopback
+      if: runner.os == 'Linux'
+      run: /usr/bin/python3 scripts/check-video-relay.py build/mumble-server
+
+    - name: Build and verify server container
+      if: runner.os == 'Linux' && matrix.arch == 'x86_64'
+      shell: bash
+      run: |
+        set -euo pipefail
+        image="ghcr.io/${GITHUB_REPOSITORY,,}-server"
+        echo "SERVER_IMAGE=$image" >> "$GITHUB_ENV"
+        stage=$(mktemp -d)
+        cp build/mumble-server "$stage/"
+        cp .github/workflows/server.Dockerfile "$stage/Dockerfile"
+        mkdir -p "$stage/lib" "$stage/plugins/tls"
+        cp "$QT_ROOT_DIR/plugins/tls/libqopensslbackend.so" "$stage/plugins/tls/"
+        # Keep the runner's Qt libraries and plugins together, including their runtime dependencies.
+        for binary in build/mumble-server "$stage/plugins/tls/libqopensslbackend.so"; do
+          ldd "$binary" | awk '/=> \/.*\.so/ {print $3}' | while read -r path; do
+            case "${path##*/}" in
+              libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libresolv.so.*) continue ;;
+            esac
+            cp -L "$path" "$stage/lib/"
+          done
+        done
+        docker build -t "$image:$GITHUB_SHA" "$stage"
+        docker run --rm "$image:$GITHUB_SHA" --version
+        /usr/bin/python3 scripts/check-video-relay.py --container "$image:$GITHUB_SHA"
+
+    - name: Publish server image
+      if: runner.os == 'Linux' && matrix.arch == 'x86_64' && github.ref == 'refs/heads/master'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        docker push "$SERVER_IMAGE:$GITHUB_SHA"
+        docker tag "$SERVER_IMAGE:$GITHUB_SHA" "$SERVER_IMAGE:latest"
+        docker push "$SERVER_IMAGE:latest"
 
     - name: Package and smoke-test Linux AppImage
       if: runner.os == 'Linux'
       run: bash .github/workflows/appimage.sh
+
+    - name: Check video in the macOS app bundle
+      if: runner.os == 'macOS'
+      run: build/Mumble.app/Contents/MacOS/Mumble --check-video
 
     - name: Check Windows installers and stage portable client
       if: runner.os == 'Windows'

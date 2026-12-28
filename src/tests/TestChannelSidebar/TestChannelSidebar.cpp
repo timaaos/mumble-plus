@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QTreeWidget>
 #include <QtTest>
+#include <QTextDocument>
 #include <memory>
 
 class TestChannelSidebar : public QObject {
@@ -226,6 +227,15 @@ private slots:
 		QVERIFY(card.contains(QStringLiteral("&lt;i&gt;")));
 		QVERIFY(card.contains(QStringLiteral("&lt;b&gt;")));
 		QVERIFY(card.contains(QStringLiteral("data:image/png;base64,")));
+	}
+
+	void liveStatusPreservesProfileExcerpt() {
+		const QString status = QStringLiteral("Camera live · Screen sharing");
+		const QString bio(180, QLatin1Char('x'));
+		QTextDocument card;
+		card.setHtml(ProfileDialog::hoverCard(Avatar::displayIcon({}), QStringLiteral("Alice"), bio, status));
+		const auto text = card.toPlainText();
+		QVERIFY(text.contains(QStringLiteral("Alice\n") + status + QLatin1Char('\n') + bio));
 	}
 
 	void squareFallbackAndActivityBorder() {

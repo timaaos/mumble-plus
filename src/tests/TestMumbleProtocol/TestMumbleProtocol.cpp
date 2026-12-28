@@ -6,6 +6,9 @@
 #include "MumbleProtocol.h"
 #include "MumbleUDP.pb.h"
 #include "Version.h"
+#include "murmur/VideoStreams.h"
+#include "VideoTransport.h"
+#include "crypto/CryptStateOCB2.h"
 
 #include <QObject>
 #include <QtTest>
@@ -244,6 +247,188 @@ template< Mumble::Protocol::Role encoderRole, Mumble::Protocol::Role decoderRole
 class TestMumbleProtocol : public QObject {
 	Q_OBJECT
 private slots:
+	void coalescesConcurrentKeyframeRequests() {
+		VideoStreams streams;
+		const auto id = streams.publish(1, 0, VideoStreams::Source::Display, 1280, 720);
+		QVERIFY(id && streams.subscribe(*id, 2, 0));
+		auto *stream = streams.find(*id);
+		const auto now = std::chrono::steady_clock::now();
+		QVERIFY(stream->requestKeyframe(now));
+		QVERIFY(!stream->requestKeyframe(now));
+		QVERIFY(streams.subscribe(*id, 3, 0));
+		QVERIFY(!stream->requestKeyframe(now));
+		QVERIFY(stream->requestKeyframe(now + std::chrono::milliseconds(250)));
+		streams.unsubscribe(*id, 2);
+		streams.unsubscribe(*id, 3);
+		QVERIFY(streams.subscribe(*id, 2, 0));
+		QVERIFY(stream->requestKeyframe(now + std::chrono::milliseconds(251)));
+	}
+
+	void videoProbeExpiresFromSendTime() {
+		const auto timeout = VideoTransport::ProbeTimeoutUs;
+		QVERIFY(VideoTransport::freshProbe(timeout, 1));
+		QVERIFY(!VideoTransport::freshProbe(timeout, 0));
+		QVERIFY(!VideoTransport::freshProbe(1, 2));
+	}
+
+	void encryptedVideoDatagramPreservesFragment() {
+		CryptStateOCB2 sender, receiver;
+		sender.genKey();
+		receiver.setKey(sender.getRawKey(), sender.getDecryptIV(), sender.getEncryptIV());
+		MumbleUDP::VideoFragment fragment;
+		fragment.set_stream_id(42);
+		fragment.set_frame_number(123456);
+		fragment.set_fragment_count(2);
+		fragment.set_keyframe(true);
+		fragment.set_payload(std::string(VideoLimits::FragmentBytes, 'x'));
+		std::vector< unsigned char > plain(1 + fragment.ByteSizeLong());
+		plain.front() = Mumble::Protocol::VIDEO_FRAGMENT_PREFIX;
+		QVERIFY(fragment.SerializeToArray(plain.data() + 1, static_cast< int >(plain.size() - 1)));
+		std::vector< unsigned char > wire(plain.size() + 4);
+		QVERIFY(wire.size() <= Mumble::Protocol::MAX_UDP_PACKET_SIZE);
+		QVERIFY(sender.encrypt(plain.data(), wire.data(), static_cast< unsigned int >(plain.size())));
+		std::vector< unsigned char > received(plain.size());
+		QVERIFY(receiver.decrypt(wire.data(), received.data(), static_cast< unsigned int >(wire.size())));
+		QCOMPARE(received, plain);
+		MumbleUDP::VideoFragment decoded;
+		QVERIFY(decoded.ParseFromArray(received.data() + 1, static_cast< int >(received.size() - 1)));
+		QCOMPARE(decoded.payload(), fragment.payload());
+	}
+
+	void videoTunnelPreservesDatagram() {
+		const QByteArray datagram = QByteArray::fromHex("7f01020300");
+		const auto wire = VideoTransport::tunnel(datagram.constData(), static_cast< int >(datagram.size()));
+		QCOMPARE(wire, QByteArray::fromHex("0001000000057f01020300"));
+	}
+
+	void videoCatalogReleasesSlotsWithoutReusingIds() {
+		VideoStreams streams;
+		for (int owner = 1; owner <= VideoLimits::MaxStreams; ++owner)
+			QVERIFY(streams.publish(static_cast< std::uint32_t >(owner), 4, VideoStreams::Source::Camera, 640, 360));
+		QVERIFY(!streams.publish(1, 4, VideoStreams::Source::Display, 1280, 720));
+		QVERIFY(streams.stop(1, 1));
+		const auto replacement = streams.publish(1, 4, VideoStreams::Source::Display, 1280, 720);
+		QVERIFY(replacement);
+		QVERIFY(*replacement > VideoLimits::MaxStreams);
+		QVERIFY(!streams.find(1));
+	}
+
+	void videoBurstIncludesFragmentOverhead() {
+		QVERIFY(VideoLimits::fitsBurst(59968, true));
+		QVERIFY(!VideoLimits::fitsBurst(59969, true));
+		QVERIFY(VideoLimits::fitsBurst(92160, false));
+		QVERIFY(!VideoLimits::fitsBurst(92161, false));
+		QVERIFY(!VideoLimits::fitsBurst(0, false));
+	}
+
+	void videoFragmentHeadersMatchPublication() {
+		const std::uint8_t keyframe[] = { 0, 0, 0, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0x68, 0x01 };
+		QVERIFY(VideoLimits::validFrameHeader(keyframe, true, 640, 360));
+		QVERIFY(!VideoLimits::validFrameHeader(keyframe, false, 640, 360));
+		QVERIFY(!VideoLimits::validFrameHeader(keyframe, true, 1280, 720));
+		QVERIFY(VideoLimits::validFragment(0, 2, 960));
+		QVERIFY(!VideoLimits::validFragment(0, 2, 959));
+		QVERIFY(!VideoLimits::validFragment(1, 1, 1));
+		QVERIFY(VideoLimits::validFragment(0, 96, 960));
+		QVERIFY(!VideoLimits::validFragment(0, 97, 960));
+	}
+
+	void expiredTcpVideoCannotResume() {
+		TcpVideoFrame frame;
+		const auto start = TcpVideoFrame::Clock::now();
+		QVERIFY(frame.add(1, 0, 2, "first", 0, start).isEmpty());
+		QVERIFY(frame.add(1, 1, 2, "late", 0, frame.deadline()).isEmpty());
+		QVERIFY(frame.add(1, 0, 2, "retry", 0, frame.deadline()).isEmpty());
+		QCOMPARE(frame.add(2, 0, 1, "fresh", 0, frame.deadline()), QByteArray("fresh"));
+	}
+
+	void rejectsInconsistentKeyframeFlags() {
+		TcpVideoFrame frame;
+		const auto now = TcpVideoFrame::Clock::now();
+		QVERIFY(frame.add(1, 1, 2, "tail", 0, now, false).isEmpty());
+		QVERIFY(frame.add(1, 0, 2, "head", 0, now, true).isEmpty());
+		QVERIFY(frame.add(1, 0, 2, "head", 0, now, false).isEmpty());
+		QCOMPARE(frame.add(2, 0, 1, "next", 0, now, true), QByteArray("next"));
+	}
+
+	void tcpVideoAdmitsOnlyCompleteFrames() {
+		TcpVideoFrame frame;
+		QVERIFY(frame.add(1, 1, 2, "last").isEmpty());
+		QVERIFY(frame.add(1, 1, 2, "duplicate").isEmpty());
+		QCOMPARE(frame.add(1, 0, 2, "first"), QByteArray("firstlast"));
+		QVERIFY(frame.add(1, 0, 1, "late").isEmpty());
+		QVERIFY(frame.add(2, 0, 2, QByteArray(TcpVideoFrame::MaxBytes, 'x')).isEmpty());
+		QVERIFY(frame.add(2, 1, 2, "oversized").isEmpty());
+		QCOMPARE(frame.add(3, 0, 1, "fresh"), QByteArray("fresh"));
+	}
+
+	void tcpFramesCannotCrossSubscriptionChanges() {
+		VideoStreams streams;
+		const auto id = streams.publish(1, 4, VideoStreams::Source::Camera, 640, 360);
+		QVERIFY(id && streams.subscribe(*id, 2, 4));
+		auto *stream = streams.find(*id);
+		const auto initial = stream->viewers.at(2);
+		QVERIFY(stream->tcp.add(1, 0, 2, "first", streams.generation()).isEmpty());
+		streams.unsubscribe(*id, 2);
+		QVERIFY(streams.subscribe(*id, 2, 4));
+		QVERIFY(!streams.currentSubscription(*id, 2, initial));
+		QCOMPARE(stream->tcp.add(1, 1, 2, "last", streams.generation()), QByteArray("firstlast"));
+		QVERIFY(!stream->tcp.accepts(stream->viewers.at(2)));
+		QCOMPARE(stream->tcp.add(2, 0, 1, "fresh", streams.generation()), QByteArray("fresh"));
+		QVERIFY(stream->tcp.accepts(stream->viewers.at(2)));
+	}
+
+	void videoSubscriptionsFollowChannelMembership() {
+		VideoStreams streams;
+		const auto camera = streams.publish(1, 4, VideoStreams::Source::Camera, 640, 360);
+		const auto screen = streams.publish(1, 4, VideoStreams::Source::Display, 1280, 720);
+		QVERIFY(camera && screen);
+		QVERIFY(!streams.subscribe(*camera, 1, 4));
+		QVERIFY(!streams.subscribe(*camera, 2, 5));
+		QVERIFY(streams.subscribe(*camera, 2, 4));
+		QVERIFY(streams.subscribe(*screen, 2, 4));
+		QVERIFY(!streams.stop(*screen, 2));
+		QCOMPARE(streams.selectedStream(2), *screen);
+		streams.unsubscribe(*screen, 2);
+		QCOMPARE(streams.selectedStream(2), *camera);
+		QVERIFY(streams.subscribe(*screen, 2, 4));
+		QVERIFY(streams.stop(*screen, 1));
+		QCOMPARE(streams.selectedStream(2), *camera);
+		streams.revoke(2);
+		QVERIFY(streams.find(*camera)->viewers.empty());
+		QCOMPARE(streams.selectedStream(2), 0u);
+		QVERIFY(streams.subscribe(*camera, 2, 4));
+		streams.revoke(1);
+		QVERIFY(!streams.find(*camera));
+		QCOMPARE(streams.selectedStream(2), 0u);
+	}
+
+	void revokingPublicationsPreservesPlayback() {
+		VideoStreams streams;
+		const auto camera = streams.publish(1, 4, VideoStreams::Source::Camera, 640, 360);
+		const auto screen = streams.publish(2, 4, VideoStreams::Source::Display, 1280, 720);
+		QVERIFY(camera && screen);
+		QVERIFY(streams.subscribe(*camera, 2, 4));
+		QVERIFY(streams.subscribe(*screen, 1, 4));
+		QCOMPARE(streams.revokePublications(1).size(), 1u);
+		QVERIFY(!streams.find(*camera));
+		QCOMPARE(streams.selectedStream(2), 0u);
+		QCOMPARE(streams.selectedStream(1), *screen);
+		QVERIFY(streams.find(*screen)->viewers.contains(1));
+	}
+
+	void videoSubscriptionsAreBounded() {
+		VideoStreams streams;
+		for (unsigned int owner = 1; owner <= 17; ++owner) {
+			const auto id = streams.publish(owner, 4, VideoStreams::Source::Camera, 640, 360);
+			QVERIFY(id);
+			QCOMPARE(streams.subscribe(*id, 18, 4), owner <= 16);
+		}
+		QVERIFY(streams.subscribe(1, 18, 4));
+		streams.unsubscribe(1, 18);
+		QVERIFY(streams.subscribe(17, 18, 4));
+	}
+
 	void test_ping_client_to_server() {
 		do_test_ping< Mumble::Protocol::Role::Client, Mumble::Protocol::Role::Server >();
 	}

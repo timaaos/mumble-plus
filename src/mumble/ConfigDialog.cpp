@@ -81,35 +81,13 @@ ConfigDialog::ConfigDialog(QWidget *p) : QDialog(p) {
 }
 
 void ConfigDialog::addPage(ConfigWidget *cw, unsigned int idx) {
-	int w = INT_MAX, h = INT_MAX;
-
-	const QList< QScreen * > screens = qApp->screens();
-	for (int i = 0; i < screens.size(); ++i) {
-		const QRect ds = screens[i]->availableGeometry();
-		if (ds.isValid()) {
-			w = qMin(w, ds.width());
-			h = qMin(h, ds.height());
-		}
-	}
-
-	QSize ms = cw->minimumSizeHint();
-	cw->resize(ms);
-	cw->setMinimumSize(ms);
-
-	ms.rwidth() += 128;
-	ms.rheight() += 192;
-	if ((ms.width() > w) || (ms.height() > h)) {
-		QScrollArea *qsa = new QScrollArea();
-		qsa->setFrameShape(QFrame::NoFrame);
-		qsa->setWidgetResizable(true);
-		qsa->setWidget(cw);
-		qsa->setFocusPolicy(Qt::NoFocus);
-		qhPages.insert(cw, qsa);
-		qswPages->addWidget(qsa);
-	} else {
-		qhPages.insert(cw, cw);
-		qswPages->addWidget(cw);
-	}
+	auto *scroll = new QScrollArea();
+	scroll->setFrameShape(QFrame::NoFrame);
+	scroll->setWidgetResizable(true);
+	scroll->setWidget(cw);
+	scroll->setFocusPolicy(Qt::NoFocus);
+	qhPages.insert(cw, scroll);
+	qswPages->addWidget(scroll);
 	qmWidgets.insert(idx, cw);
 	cw->load(Global::get().s);
 }

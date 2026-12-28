@@ -5,7 +5,7 @@ pkgs.mkShell {
     cmake
     ninja
     pkg-config
-    python3
+    (python3.withPackages (ps: [ ps.protobuf ]))
     git
     qt6.qttools
   ];
@@ -14,6 +14,8 @@ pkgs.mkShell {
     qt6.qtbase
     qt6.qtsvg
     qt6.qtmultimedia
+    qt6.qtwayland
+    ffmpeg-full
     giflib
     boost
     cli11
@@ -34,14 +36,14 @@ pkgs.mkShell {
     alsa-lib
     libpulseaudio
     pipewire
-    xorg.libX11
-    xorg.libXext
-    xorg.libXi
+    libX11
+    libXext
+    libXi
   ];
 
   # PipeWire and PulseAudio are loaded dynamically by Mumble's audio backends.
   shellHook = ''
     export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.pipewire pkgs.libpulseaudio ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    export QT_PLUGIN_PATH="${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtsvg}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtmultimedia}/${pkgs.qt6.qtbase.qtPluginPrefix}''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+    export QT_PLUGIN_PATH="${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtsvg}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtmultimedia}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtwayland}/${pkgs.qt6.qtbase.qtPluginPrefix}''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
   '';
 }

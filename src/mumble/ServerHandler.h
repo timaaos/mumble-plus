@@ -37,6 +37,8 @@
 #include "MumbleProtocol.h"
 #include "ServerAddress.h"
 #include "Timer.h"
+#include "VideoFrameAssembly.h"
+#include <atomic>
 
 #include <memory>
 
@@ -93,6 +95,10 @@ protected:
 	unsigned short usPort;
 	unsigned short usResolvedPort;
 	bool bUdp;
+	std::atomic_bool m_videoTcp{ false };
+	std::atomic_bool m_videoNegotiated{ false };
+	std::uint64_t m_lastVideoPing = 0;
+	void updateVideoTransport(bool tcp);
 	bool bStrong;
 	int connectionID;
 	Mumble::Protocol::UDPPingEncoder< Mumble::Protocol::Role::Client > m_udpPingEncoder;
@@ -115,6 +121,8 @@ protected:
 	void handleVoicePacket(const Mumble::Protocol::AudioData &audioData);
 
 public:
+	QString serverDisplayName;
+	bool isMumblePlus = false;
 	QIcon serverAvatar;
 	Timer tTimestamp;
 	int iInFlightTCPPings;
@@ -159,7 +167,44 @@ public:
 	void setProtocolVersion(Version::full_t version);
 
 	void sendProtoMessage(const ::google::protobuf::Message &msg, Mumble::Protocol::TCPMessageType type);
-	void sendMessage(const unsigned char *data, int len, bool force = false);
+	bool sendMessage(const unsigned char *data, int len, bool force = false);
+
+	using ReceivedVideoFrame = VideoFrameQueue::Frame;
+	void setVideoNegotiated(bool enabled) { m_videoNegotiated = enabled; }
+	bool videoUsesTcp() const { return m_videoTcp.load(); }
+	bool videoNeedsKeyframe(std::uint32_t id);
+	void discardDependentVideoFrames(std::uint32_t id);
+	void watchVideo(std::uint32_t id, bool enabled);
+	void queueVideoFrame(std::uint32_t stream, std::uint64_t number, bool keyframe, const QByteArray &encoded);
+	std::atomic_bool screenAudioEnabled{ false };
+	void sendScreenAudio(std::uint32_t stream, std::uint64_t number, const QByteArray &opus);
+	QByteArray takeScreenAudio(std::uint32_t stream);
+	void cancelVideoFrames(std::uint32_t stream);
+	std::optional< ReceivedVideoFrame > takeVideoFrame(std::uint32_t id);
+
+private:
+	struct IncomingVideo {
+		VideoFrameAssembly assembly;
+		VideoFrameQueue frames;
+		ScreenAudioQueue audio;
+	};
+	struct OutgoingVideo {
+		std::uint64_t number;
+		bool keyframe;
+		QByteArray data;
+		VideoFrameAssembly::Clock::time_point deadline = VideoFrameAssembly::Clock::now() + VideoFrameAssembly::MaxAge;
+		int nextFragment = 0;
+		bool tcp = false;
+	};
+	QHash< std::uint32_t, OutgoingVideo > m_outgoingVideo;
+	std::uint32_t m_pendingScreenAudio = 0;
+	void sendVideoBatch(std::uint32_t stream, std::uint64_t number);
+	bool sendVideoFragments(std::uint32_t stream, OutgoingVideo &frame);
+	QMutex m_videoMutex;
+	QHash< std::uint32_t, IncomingVideo > m_incomingVideo;
+	void receiveVideo(const unsigned char *data, int size);
+
+public:
 
 	/// @returns Whether this handler is currently connected to a server.
 	bool isConnected() const;
@@ -209,6 +254,8 @@ public:
 	void disconnect();
 	void run() Q_DECL_OVERRIDE;
 signals:
+	void videoFrameDropped(unsigned int stream);
+	void videoTransportChanged(bool tcp);
 	void error(QAbstractSocket::SocketError, QString reason);
 	// This signal is basically the same as disconnected but it will be emitted
 	// *right before* disconnected is emitted. Thus this can be used by slots

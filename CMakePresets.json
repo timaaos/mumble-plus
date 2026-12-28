@@ -23,6 +23,7 @@
         "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/mumble_dependency_provider.cmake",
         "client": true,
         "video": true,
+        "video-codec": true,
         "server": true,
         "tests": true,
         "online-tests": false,

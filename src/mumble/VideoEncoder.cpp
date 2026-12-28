@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "VideoEncoder.h"
+#include "VideoLimits.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -29,7 +30,7 @@ VideoEncoder::VideoEncoder() : m_state(std::make_unique< State >()) {}
 VideoEncoder::~VideoEncoder() = default;
 
 std::unique_ptr< VideoEncoder > VideoEncoder::create(int width, int height, int fps, int bitrate) {
-	if (width < 2 || height < 2 || width > 3840 || height > 2160 || width % 2 || height % 2
+	if (!VideoLimits::validSize(static_cast< unsigned int >(width), static_cast< unsigned int >(height))
 		|| fps < 1 || fps > 60 || bitrate < 1 || bitrate > 20000000)
 		return {};
 
@@ -113,7 +114,7 @@ VideoDecoder::VideoDecoder() : m_state(std::make_unique< State >()) {}
 VideoDecoder::~VideoDecoder() = default;
 
 std::unique_ptr< VideoDecoder > VideoDecoder::create(int width, int height) {
-	if (width < 2 || height < 2 || width > 3840 || height > 2160 || width % 2 || height % 2)
+	if (!VideoLimits::validSize(static_cast< unsigned int >(width), static_cast< unsigned int >(height)))
 		return {};
 	const auto *codec = avcodec_find_decoder(AV_CODEC_ID_VP8);
 	if (!codec)
@@ -128,7 +129,7 @@ std::unique_ptr< VideoDecoder > VideoDecoder::create(int width, int height) {
 	state.packet = av_packet_alloc();
 	if (!state.context || !state.frame || !state.packet)
 		return {};
-	state.context->max_pixels = 4096LL * 2304;
+	state.context->max_pixels = 1344LL * 768;
 	state.context->thread_count = 1;
 	if (avcodec_open2(state.context, codec, nullptr) < 0)
 		return {};
@@ -142,8 +143,12 @@ void VideoDecoder::reset() {
 
 std::optional< std::vector< std::uint8_t > > VideoDecoder::decode(std::span< const std::uint8_t > bytes) {
 	auto &state = *m_state;
-	if (bytes.empty() || bytes.size() > 256 * 960)
+	if (!VideoLimits::fitsBurst(bytes.size(), false)
+		|| !VideoLimits::matchesFrameSize(bytes, static_cast< unsigned int >(state.width),
+										 static_cast< unsigned int >(state.height))) {
+		reset();
 		return std::nullopt;
+	}
 	if (av_new_packet(state.packet, static_cast< int >(bytes.size())) < 0)
 		return std::nullopt;
 	std::memcpy(state.packet->data, bytes.data(), bytes.size());

@@ -35,8 +35,10 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mumble uses your microphone to allow you to talk to other people</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>MumblePlus captures app or desktop sound when you enable sound for a screen share.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Mumble uses your camera when you choose to preview video</string>
+	<string>MumblePlus uses your camera when you choose to share video</string>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>Mumble needs accessibility permission for global shortcuts</string>
 	<key>NSLocalNetworkUsageDescription</key>

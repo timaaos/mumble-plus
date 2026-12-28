@@ -35,7 +35,7 @@ public:
 	QPushButton *removeAvatar;
 	QPushButton *deleteProfile;
 
-	static QString hoverCard(const QIcon &avatar, const QString &name, const QString &description);
+	static QString hoverCard(const QIcon &avatar, const QString &name, const QString &description, const QString &status = {});
 
 private:
 	void validate();

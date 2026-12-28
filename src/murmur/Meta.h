@@ -68,6 +68,7 @@ public:
 	bool bAllowHTML;
 	QString qsPassword;
 	QByteArray serverAvatar;
+	QByteArray serverName;
 	QByteArray serverDescription;
 	bool experimentalVideo = false;
 	QString qsWelcomeText;

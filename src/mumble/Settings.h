@@ -476,7 +476,7 @@ struct Settings {
 	bool bAutoConnect = false;
 	bool bQoS         = true;
 	/// Disables the "Public Internet" section in the connect dialog if set.
-	bool bDisablePublicList    = false;
+	bool bDisablePublicList    = true;
 	ProxyType ptProxyType      = NoProxy;
 	QString qsProxyHost        = {};
 	QString qsProxyUsername    = {};

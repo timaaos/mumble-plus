@@ -9,11 +9,11 @@
 #include <QPainter>
 #include <QSettings>
 #include <QTemporaryDir>
-#include <memory>
+#include <map>
 
 namespace SkinColors {
 void configure(QStringList &paths, const QString &style) {
-	static std::unique_ptr< QTemporaryDir > generated;
+	static std::map< QString, QTemporaryDir > generated;
 	const QString bundled = QLatin1String(":/themes/Default");
 	QSettings ini(paths.first() + QLatin1String("/theme.ini"), QSettings::IniFormat);
 	const QString group = paths.first() == bundled ? style.toLower() : style;
@@ -36,10 +36,15 @@ void configure(QStringList &paths, const QString &style) {
 	}
 	// Keep the skin: lookup used by Designer actions, settings pages and the tray.
 	// Only bundled files provide paths and input bytes. A skin's own files win.
-	auto output = std::make_unique< QTemporaryDir >();
-	if (!output->isValid()) {
+	// QIcon loads SVGs lazily, including icons retained across theme changes.
+	const auto [entry, created] = generated.try_emplace(paths.first() + QLatin1Char('\n') + group);
+	auto &output = entry->second;
+	if (!output.isValid()) {
 		return;
 	}
+	paths.insert(paths.first() == bundled ? 0 : 1, output.path());
+	if (!created)
+		return;
 	QDirIterator it(bundled, { QLatin1String("*.svg"), QLatin1String("config_*.png") }, QDir::Files,
 					QDirIterator::Subdirectories);
 	while (it.hasNext()) {
@@ -49,7 +54,7 @@ void configure(QStringList &paths, const QString &style) {
 			|| name.endsWith(QLatin1String(".preview.svg")) || name == QLatin1String("mumble.svg")) {
 			continue;
 		}
-		const QString target = output->filePath(name);
+		const QString target = output.filePath(name);
 		QDir().mkpath(QFileInfo(target).absolutePath());
 		if (name.endsWith(QLatin1String(".png"))) {
 			QImage image(source);
@@ -96,8 +101,6 @@ void configure(QStringList &paths, const QString &style) {
 			dest.write(svg);
 		}
 	}
-	paths.insert(paths.first() == bundled ? 0 : 1, output->path());
-	generated = std::move(output);
 }
 
 QIcon serverBadge(const QString &title) {

@@ -115,6 +115,8 @@ public:
 	static constexpr int AvatarRole = Qt::UserRole + 1;
 	QIcon avatarFor(ClientUser *user) const;
 	void refreshAvatar(ClientUser *user);
+	void setVideoStream(ClientUser *user, unsigned int stream, bool camera);
+	void clearVideoStream(unsigned int stream = 0);
 	UserModel(QObject *parent = 0);
 	~UserModel() Q_DECL_OVERRIDE;
 

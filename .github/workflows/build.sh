@@ -15,7 +15,7 @@ build_type="${build_type,,}"
 arch="${arch,,}"
 
 
-OS_SPECIFIC_CMAKE_OPTIONS=""
+OS_SPECIFIC_CMAKE_OPTIONS="-Dvideo=ON -Dvideo-codec=ON"
 
 if ! [[ "$build_type" = "static" ]]; then
 	OS_SPECIFIC_CMAKE_OPTIONS="$OS_SPECIFIC_CMAKE_OPTIONS -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=cmake/mumble_dependency_provider.cmake"
@@ -23,6 +23,9 @@ fi
 
 case "$os" in
 	"ubuntu")
+		if [[ -n "$QT_ROOT_DIR" ]]; then
+			OS_SPECIFIC_CMAKE_OPTIONS="$OS_SPECIFIC_CMAKE_OPTIONS -DQt6_DIR=$QT_ROOT_DIR/lib/cmake/Qt6"
+		fi
 		OS_SPECIFIC_CMAKE_OPTIONS="$OS_SPECIFIC_CMAKE_OPTIONS -Ddatabase-sqlite-tests=ON"
 		OS_SPECIFIC_CMAKE_OPTIONS="$OS_SPECIFIC_CMAKE_OPTIONS -Ddatabase-mysql-tests=ON"
 		OS_SPECIFIC_CMAKE_OPTIONS="$OS_SPECIFIC_CMAKE_OPTIONS -Ddatabase-postgresql-tests=ON"
@@ -75,6 +78,7 @@ cd "$buildDir"
 vcpkg_options=()
 if [[ "$build_type" = "static" ]]; then
     vcpkg_options=(
+        "-DPKG_CONFIG_ARGN=--static"
         "-DCMAKE_TOOLCHAIN_FILE=$MUMBLE_ENVIRONMENT_DIR/scripts/buildsystems/vcpkg.cmake"
         "-DVCPKG_TARGET_TRIPLET=$MUMBLE_VCPKG_TRIPLET"
         "-DIce_HOME=$MUMBLE_ENVIRONMENT_DIR/installed/$MUMBLE_VCPKG_TRIPLET"

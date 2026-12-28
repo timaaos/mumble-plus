@@ -30,6 +30,8 @@ public:
 	bool bLocalMute;
 	// Whether or not the user's effective output is inaudible due to volume settings, positional audio etc.
 	bool volumeMute;
+	unsigned int cameraStream = 0;
+	unsigned int displayStream = 0;
 
 	float fPowerMin, fPowerMax;
 	float fAverageAvailable;

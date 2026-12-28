@@ -69,6 +69,7 @@ public:
 	void sendMessage(const QByteArray &qbaMsg);
 	void disconnectSocket(bool force = false);
 	void forceFlush();
+	qint64 pendingWriteBytes() const;
 
 	/// Returns the peer's immediate certificate.
 	QSslCertificate peerCertificate() const;

@@ -27,6 +27,7 @@ jobs:
             avahi-libdns \
             boost-libs \
             cmake \
+            ffmpeg \
             giflib \
             git \
             libsndfile \
@@ -36,6 +37,7 @@ jobs:
             poco \
             protobuf \
             qt6-base \
+            qt6-multimedia \
             qt6-svg \
             qt6-tools
           
@@ -45,13 +47,16 @@ jobs:
           cd build
           cmake -G Ninja .. -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=cmake/mumble_dependency_provider.cmake \
+            -Dvideo=ON -Dvideo-codec=ON \
             -Dtests=ON \
             -Dsymbols=OFF -Doverlay=OFF \
             -Ddisplay-install-paths=ON \
             -Dice=OFF \
             -DCMAKE_UNITY_BUILD=ON
           cmake --build .
+          export QT_QPA_PLATFORM=offscreen
           ctest --output-on-failure
+          ./mumble --check-video
           cmake --install .
 
 

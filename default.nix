@@ -38,6 +38,7 @@ pkgs.stdenv.mkDerivation {
     qt6.qtbase
     qt6.qtsvg
     qt6.qtmultimedia
+    ffmpeg-full
     qt6.qtwayland
     alsa-lib
     boost
@@ -99,6 +100,7 @@ pkgs.stdenv.mkDerivation {
     "-Dclient=ON"
     "-Dserver=OFF"
     "-Dvideo=ON"
+    "-Dvideo-codec=ON"
     "-Doverlay=OFF"
     "-Dplugins=OFF"
     "-Dbundled-rnnoise=OFF"
@@ -143,7 +145,7 @@ pkgs.stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "MumblePlus voice chat client with profiles, themes and local video previews";
+    description = "MumblePlus voice chat client with profiles, themes, screen sharing and camera video";
     license = lib.licenses.bsd3;
     mainProgram = "mumble-plus";
     platforms = lib.platforms.linux;

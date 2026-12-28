@@ -5407,6 +5407,22 @@ The setting only applies for new messages, the already shown ones will retain th
 <context>
     <name>MainWindow</name>
     <message>
+        <source>No active streams</source>
+        <translation>Нет активных трансляций</translation>
+    </message>
+    <message>
+        <source>You can watch up to %1 streams. Stop watching one to continue.</source>
+        <translation>Можно смотреть до %1 трансляций одновременно. Чтобы продолжить, закройте одну из них.</translation>
+    </message>
+    <message>
+        <source>Could not start the VP8 decoder for this stream.</source>
+        <translation>Не удалось запустить декодер VP8 для этой трансляции.</translation>
+    </message>
+    <message>
+        <source>The server declined this video subscription. Try again later.</source>
+        <translation>Сервер отклонил запрос на просмотр трансляции. Повторите попытку позже.</translation>
+    </message>
+    <message>
         <source>Root</source>
         <translation>Корень</translation>
     </message>
@@ -7439,6 +7455,10 @@ the channel&apos;s context menu.</source>
         <translation>&amp;Видео</translation>
     </message>
     <message>
+        <source>Preview screen or window…</source>
+        <translation>Предпросмотр экрана или окна…</translation>
+    </message>
+    <message>
         <source>Preview screen…</source>
         <translation>Просмотр экрана…</translation>
     </message>
@@ -7577,6 +7597,42 @@ the channel&apos;s context menu.</source>
     <message>
         <source>Original profile</source>
         <translation>Исходный профиль</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Экран</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>Камера</translation>
+    </message>
+    <message>
+        <source>Too many sharing requests. Wait a moment and try again.</source>
+        <translation>Слишком много запросов на трансляцию. Подождите немного и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Channel streams</source>
+        <translation>Трансляции канала</translation>
+    </message>
+    <message>
+        <source>Stop sharing</source>
+        <translation>Остановить трансляцию</translation>
+    </message>
+    <message>
+        <source>Show video panel</source>
+        <translation>Показать панель видео</translation>
+    </message>
+    <message>
+        <source>Deafened</source>
+        <translation>Звук отключён</translation>
+    </message>
+    <message>
+        <source>Muted</source>
+        <translation>Микрофон отключён</translation>
+    </message>
+    <message>
+        <source>Show channel streams</source>
+        <translation>Показать трансляции канала</translation>
     </message>
 </context>
 <context>
@@ -9980,6 +10036,14 @@ An access token is a text string, which can be used as a password for very simpl
 <context>
     <name>UserModel</name>
     <message>
+        <source>Camera live</source>
+        <translation>Камера включена</translation>
+    </message>
+    <message>
+        <source>Screen sharing</source>
+        <translation>Демонстрация экрана</translation>
+    </message>
+    <message>
         <source>This is a user connected to the server. The icon to the left of the user indicates whether or not they are talking:</source>
         <translation>Пользователь, подключённый к серверу. Иконка слева от пользователя показывает говорит он или нет:</translation>
     </message>
@@ -10676,7 +10740,138 @@ Please contact your server administrator for further information.</source>
     </message>
 </context>
 <context>
+    <name>ScreenAudio</name>
+    <message>
+        <source>Share sound</source>
+        <translation>Передавать звук</translation>
+    </message>
+    <message>
+        <source>Share application sound</source>
+        <translation>Передавать звук приложения</translation>
+    </message>
+    <message>
+        <source>Share desktop sound except Mumble</source>
+        <translation>Передавать звуки системы, кроме Mumble</translation>
+    </message>
+    <message>
+        <source>Sound unavailable · Retry</source>
+        <translation>Звук недоступен · Повторить</translation>
+    </message>
+    <message>
+        <source>Stream volume</source>
+        <translation>Громкость трансляции</translation>
+    </message>
+    <message>
+        <source>Stream muted</source>
+        <translation>Звук трансляции отключён</translation>
+    </message>
+    <message>
+        <source>Mute stream</source>
+        <translation>Отключить звук трансляции</translation>
+    </message>
+    <message>
+        <source>Audio output unavailable</source>
+        <translation>Устройство вывода звука недоступно</translation>
+    </message>
+</context>
+<context>
     <name>VideoPreview</name>
+    <message>
+        <source>Stream volume</source>
+        <translation>Громкость трансляции</translation>
+    </message>
+    <message>
+        <source>Click to view</source>
+        <translation>Нажмите для просмотра</translation>
+    </message>
+    <message>
+        <source>Hide stream</source>
+        <translation>Скрыть трансляцию</translation>
+    </message>
+    <message>
+        <source>Open in new window</source>
+        <translation>Открыть в новом окне</translation>
+    </message>
+    <message>
+        <source>Toggle fullscreen</source>
+        <translation>Полноэкранный режим</translation>
+    </message>
+    <message>
+        <source>Return to grid</source>
+        <translation>Вернуть в сетку</translation>
+    </message>
+    <message>
+        <source>Video frame too large. Try a smaller source.</source>
+        <translation>Слишком большой видеокадр. Выберите источник меньшего размера.</translation>
+    </message>
+    <message>
+        <source>%1 — Waiting for video…</source>
+        <translation>%1 — Ожидание видео…</translation>
+    </message>
+    <message>
+        <source>Local preview only. Sharing requires a video-enabled MumblePlus server.</source>
+        <translation>Только предпросмотр. Для трансляции нужен сервер MumblePlus с поддержкой видео.</translation>
+    </message>
+    <message>
+        <source>Local preview only. This build lacks VP8 support.</source>
+        <translation>Только предпросмотр. В этой сборке нет поддержки VP8.</translation>
+    </message>
+    <message>
+        <source>The selected camera was disconnected.</source>
+        <translation>Выбранная камера отключена.</translation>
+    </message>
+    <message>
+        <source>Retry video</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Switch stream</source>
+        <translation>Переключить</translation>
+    </message>
+    <message>
+        <source>Resume %1 · Connection interrupted</source>
+        <translation>Возобновить %1 · Соединение прервано</translation>
+    </message>
+    <message>
+        <source>Resume %1 · TCP allows one stream</source>
+        <translation>Возобновить %1 · По TCP доступна одна трансляция</translation>
+    </message>
+    <message>
+        <source>Channel · %1</source>
+        <translation>Канал · %1</translation>
+    </message>
+    <message>
+        <source>Sharing destination: %1</source>
+        <translation>Канал трансляции: %1</translation>
+    </message>
+    <message>
+        <source>The server stopped your screen share.</source>
+        <translation>Сервер остановил демонстрацию вашего экрана.</translation>
+    </message>
+    <message>
+        <source>The server stopped your camera share.</source>
+        <translation>Сервер остановил трансляцию с вашей камеры.</translation>
+    </message>
+    <message>
+        <source>The server did not respond. Try again.</source>
+        <translation>Сервер не ответил. Повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Sharing unavailable. Check server permissions.</source>
+        <translation>Трансляция недоступна. Проверьте права на сервере.</translation>
+    </message>
+    <message>
+        <source>Video unavailable</source>
+        <translation>Видео недоступно</translation>
+    </message>
+    <message>
+        <source>Sources</source>
+        <translation>Источники</translation>
+    </message>
+    <message>
+        <source>Camera capture ended.</source>
+        <translation>Захват с камеры завершён.</translation>
+    </message>
     <message>
         <source>Source:</source>
         <translation>Источник</translation>
@@ -10684,6 +10879,10 @@ Please contact your server administrator for further information.</source>
     <message>
         <source>Stop preview</source>
         <translation>Остановить просмотр</translation>
+    </message>
+    <message>
+        <source>Only you · %1</source>
+        <translation>Только вы · %1</translation>
     </message>
     <message>
         <source>Local preview — not shared: %1</source>
@@ -10704,6 +10903,14 @@ Please contact your server administrator for further information.</source>
     <message>
         <source>No screens are available.</source>
         <translation>Нет доступных экранов.</translation>
+    </message>
+    <message>
+        <source>Screen or window</source>
+        <translation>Экран или окно</translation>
+    </message>
+    <message>
+        <source>Preview screen or window</source>
+        <translation>Предпросмотр экрана или окна</translation>
     </message>
     <message>
         <source>Preview screen</source>
@@ -10732,6 +10939,62 @@ Please contact your server administrator for further information.</source>
     <message>
         <source>Camera permission was denied.</source>
         <translation>Нет доступа к камере.</translation>
+    </message>
+    <message>
+        <source>VP8 encoder unavailable</source>
+        <translation>Кодировщик VP8 недоступен</translation>
+    </message>
+    <message>
+        <source>Only you</source>
+        <translation>Только вы</translation>
+    </message>
+    <message>
+        <source>Local previews — not shared</source>
+        <translation>Предпросмотр без трансляции</translation>
+    </message>
+    <message>
+        <source>Live · %1 watching</source>
+        <translation>В эфире · Зрителей: %1</translation>
+    </message>
+    <message>
+        <source>Sharing with this channel · Viewers: %1</source>
+        <translation>Трансляция в канале · Зрителей: %1</translation>
+    </message>
+    <message>
+        <source>Focus or return to grid</source>
+        <translation>Увеличить или вернуться к сетке</translation>
+    </message>
+    <message>
+        <source>Window capture ended.</source>
+        <translation>Захват окна завершён.</translation>
+    </message>
+    <message>
+        <source>Screen capture ended.</source>
+        <translation>Захват экрана завершён.</translation>
+    </message>
+    <message>
+        <source>Stop screen sharing</source>
+        <translation>Остановить показ экрана</translation>
+    </message>
+    <message>
+        <source>Stop camera sharing</source>
+        <translation>Остановить трансляцию с камеры</translation>
+    </message>
+    <message>
+        <source>Waiting for server approval…</source>
+        <translation>Ожидание разрешения сервера…</translation>
+    </message>
+    <message>
+        <source>Share screen</source>
+        <translation>Показать экран</translation>
+    </message>
+    <message>
+        <source>Share camera</source>
+        <translation>Включить трансляцию с камеры</translation>
+    </message>
+    <message>
+        <source>Watch %1</source>
+        <translation>Смотреть %1</translation>
     </message>
 </context>
 </TS>

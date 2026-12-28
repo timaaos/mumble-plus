@@ -27,6 +27,7 @@
 
 #include <QtCore/QMimeData>
 #include <QtCore/QStack>
+#include <QtGui/QPainter>
 #include "ProfileDialog.h"
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QToolTip>
@@ -415,6 +416,64 @@ QModelIndex UserModel::getSelectedIndex() const {
 	return QModelIndex();
 }
 
+void UserModel::setVideoStream(ClientUser *user, unsigned int stream, bool camera) {
+	if (!user || !stream)
+		return;
+	auto &current = camera ? user->cameraStream : user->displayStream;
+	if (current == stream)
+		return;
+	current = stream;
+	const auto row = index(user);
+	if (row.isValid())
+		emit dataChanged(row, row);
+}
+
+void UserModel::clearVideoStream(unsigned int stream) {
+	for (auto *item : ModelItem::c_qhUsers) {
+		auto *user = item->pUser;
+		if (!user || (!user->cameraStream && !user->displayStream))
+			continue;
+		if (stream && user->cameraStream != stream && user->displayStream != stream)
+			continue;
+		if (!stream || user->cameraStream == stream)
+			user->cameraStream = 0;
+		if (!stream || user->displayStream == stream)
+			user->displayStream = 0;
+		const auto row = index(user);
+		if (row.isValid())
+			emit dataChanged(row, row);
+	}
+}
+
+static QIcon videoStatusIcon(bool camera) {
+	static QColor color;
+	static QIcon cameraIcon, screenIcon;
+	if (color != SkinColors::icon) {
+		color = SkinColors::icon;
+		auto drawIcon = [](bool isCamera) {
+			QPixmap image(48, 48);
+			image.fill(Qt::transparent);
+			QPainter painter(&image);
+			painter.setRenderHint(QPainter::Antialiasing);
+			painter.scale(2, 2);
+			painter.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+			if (isCamera) {
+				painter.drawRoundedRect(QRectF(2, 6, 13, 12), 2, 2);
+				painter.drawPolyline(QPolygonF{ QPointF(15, 10), QPointF(22, 6), QPointF(22, 18), QPointF(15, 14) });
+			} else {
+				painter.drawRoundedRect(QRectF(2, 4, 20, 13), 2, 2);
+				painter.drawLine(12, 17, 12, 21);
+				painter.drawLine(8, 21, 16, 21);
+			}
+			painter.end();
+			return QIcon(image);
+		};
+		cameraIcon = drawIcon(true);
+		screenIcon = drawIcon(false);
+	}
+	return camera ? cameraIcon : screenIcon;
+}
+
 void UserModel::refreshAvatar(ClientUser *user) {
 	if (auto *item = ModelItem::c_qhUsers.value(user)) {
 		item->avatar.reset();
@@ -463,6 +522,8 @@ QIcon UserModel::avatarFor(ClientUser *user) const {
 }
 
 QString UserModel::serverTitle() {
+	if (Global::get().sh && !Global::get().sh->serverDisplayName.isEmpty())
+		return Global::get().sh->serverDisplayName;
 	const Channel *root = Channel::get(Mumble::ROOT_CHANNEL_ID);
 	if (root && !root->qsName.isEmpty() && root->qsName != tr("Root") && root->qsName != QLatin1String("Root")
 		&& root->qsName != MainWindow::tr("Root")) {
@@ -557,6 +618,10 @@ QVariant UserModel::data(const QModelIndex &idx, int role) const {
 				// Most of the following icons are for non-listeners (as listeners are merely proxies) only
 				// but in order to not change the order of the icons, the condition is added to each case
 				// individually instead of checking it up front.
+				if (!item->isListener && p->cameraStream)
+					l << videoStatusIcon(true);
+				if (!item->isListener && p->displayStream)
+					l << videoStatusIcon(false);
 				if (!p->qbaCommentHash.isEmpty() && !item->isListener)
 					l << (item->bCommentSeen ? qiCommentSeen : qiComment);
 				if (p->bPrioritySpeaker && !item->isListener)
@@ -728,7 +793,15 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 								description = p->qsComment;
 							}
 						}
-						return ProfileDialog::hoverCard(avatar, p->qsName, description);
+						QStringList status;
+						if (role == Qt::ToolTipRole && !item->isListener) {
+							if (p->cameraStream)
+								status.append(tr("Camera live"));
+							if (p->displayStream)
+								status.append(tr("Screen sharing"));
+
+						}
+						return ProfileDialog::hoverCard(avatar, p->qsName, description, status.join(QStringLiteral(" · ")));
 					} else {
 						if (c->qbaDescHash.isEmpty()) {
 							return c->qsName;

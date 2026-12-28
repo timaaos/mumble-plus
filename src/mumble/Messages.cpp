@@ -31,6 +31,23 @@
 #include "PluginManager.h"
 #include "ProtoUtils.h"
 #include "ServerHandler.h"
+#ifdef USE_VIDEO_CODEC
+# include "CompactDivider.h"
+# include "VideoEncoder.h"
+# include "VideoLimits.h"
+# include "VideoPreview.h"
+# include "ScreenAudio.h"
+#include <QToolButton>
+# include <QTimer>
+# include <QFutureWatcher>
+# include <QtConcurrentRun>
+# include <QElapsedTimer>
+# include <QTabBar>
+# include <QVideoFrameFormat>
+# include <QVideoFrame>
+# include <QVideoSink>
+# include <cstring>
+#endif
 #include "TalkingUI.h"
 #include "User.h"
 #include "UserEdit.h"
@@ -132,9 +149,41 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 	Global::get().uiSession = msg.session();
 #ifdef USE_VIDEO_CODEC
 	m_serverVideo = msg.video_protocol_revision() == 1;
-	if (m_videoStreamsMenu)
+	if (m_videoPreview) {
+		const auto *self = ClientUser::get(msg.session());
+		if (self && self->cChannel)
+			m_videoPreview->setDestination(self->cChannel->iId, self->cChannel->qsName);
+		m_videoPreview->setSharingAvailable(m_serverVideo && self && self->cChannel);
+		if (m_serverVideo) {
+			auto *handler = Global::get().sh.get();
+			connect(handler, &ServerHandler::videoFrameDropped, m_videoPreview.get(),
+					&VideoPreview::recoverShare, Qt::QueuedConnection);
+			connect(handler, &ServerHandler::videoTransportChanged, this, [this, handler](bool tcp) {
+				if (!m_serverVideo || Global::get().sh.get() != handler)
+					return;
+				m_videoPreview->setTcpTransport(tcp);
+				MumbleProto::VideoControl update;
+				update.set_operation(MumbleProto::VideoControl::TRANSPORT);
+				update.set_tcp_only(tcp);
+				handler->sendMessage(update);
+			}, Qt::QueuedConnection);
+			m_videoPreview->setTcpTransport(handler->videoUsesTcp());
+		}
+	}
+	// Install the transport listener before UDP replies can switch the negotiated path.
+	Global::get().sh->screenAudioEnabled = m_serverVideo && msg.screen_audio();
+	Global::get().sh->setVideoNegotiated(m_serverVideo);
+	if (m_videoStreamsMenu) {
 		m_videoStreamsMenu->menuAction()->setVisible(m_serverVideo);
+		m_videoMenu->menuAction()->setVisible(m_serverVideo);
+		m_contentTabs->setTabVisible(1, m_serverVideo);
+		updateCompactLayout();
+	}
 #endif
+	auto &serverProfile = *Global::get().sh;
+	serverProfile.isMumblePlus = msg.has_server_name() || msg.has_server_avatar()
+								 || msg.has_server_description() || msg.has_video_protocol_revision();
+	serverProfile.serverDisplayName = msg.server_name().size() <= 128 ? u8(msg.server_name()).simplified() : QString();
 	m_serverDescription.clear();
 	if (msg.has_server_description() && msg.server_description().size() <= 4096) {
 		m_serverDescription = u8(msg.server_description());
@@ -441,6 +490,12 @@ void MainWindow::msgUserState(const MumbleProto::UserState &msg) {
 
 			if (pSelf) {
 				if (pDst == pSelf) {
+#ifdef USE_VIDEO_CODEC
+					if (m_serverVideo) {
+						m_videoPreview->setDestination(channel->iId, channel->qsName);
+						m_videoPreview->setSharingAvailable(true);
+					}
+#endif
 					Global::get().mw->updateChatBar();
 					qsDesiredChannel = channel->getPath();
 				}
@@ -963,8 +1018,14 @@ void MainWindow::msgChannelState(const MumbleProto::ChannelState &msg) {
 		pmModel->moveChannel(c, p);
 	}
 
-	if (msg.has_name())
+	if (msg.has_name()) {
 		pmModel->renameChannel(c, u8(msg.name()));
+#ifdef USE_VIDEO_CODEC
+		const auto *self = ClientUser::get(Global::get().uiSession);
+		if (m_serverVideo && self && self->cChannel == c)
+			m_videoPreview->setDestination(c->iId, c->qsName);
+#endif
+	}
 
 	if (msg.has_description_hash())
 		pmModel->setCommentHash(c, blob(msg.description_hash()));
@@ -1329,36 +1390,240 @@ void MainWindow::msgSuggestConfig(const MumbleProto::SuggestConfig &msg) {
 	}
 }
 
+#ifdef USE_VIDEO_CODEC
+namespace {
+struct PlaybackState {
+	QElapsedTimer lastFrame;
+	VideoFrameAssembly::Clock::time_point deadline;
+	bool decoding = false;
+	bool waiting = true;
+};
+
+QVideoFrame decodeVideoFrame(const std::shared_ptr< VideoDecoder > &decoder, QSize size,
+							 const ServerHandler::ReceivedVideoFrame &packet, bool reset) {
+	if (!packet.validHeader(static_cast< unsigned int >(size.width()), static_cast< unsigned int >(size.height())))
+		return {};
+	if (reset)
+		decoder->reset();
+	const auto pixels = decoder->decode(std::span(
+		reinterpret_cast< const std::uint8_t * >(packet.data.constData()),
+		static_cast< std::size_t >(packet.data.size())));
+	if (!pixels)
+		return {};
+	QVideoFrame frame(QVideoFrameFormat(size, QVideoFrameFormat::Format_YUV420P));
+	if (!frame.map(QVideoFrame::WriteOnly))
+		return {};
+	const auto *source = pixels->data();
+	for (int plane = 0; plane < 3; ++plane) {
+		const int width = plane ? size.width() / 2 : size.width();
+		const int height = plane ? size.height() / 2 : size.height();
+		for (int row = 0; row < height; ++row) {
+			std::memcpy(frame.bits(plane) + row * frame.bytesPerLine(plane), source,
+						static_cast< std::size_t >(width));
+			source += width;
+		}
+	}
+	frame.unmap();
+	return frame;
+}
+} // namespace
+#endif
+
 void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 #ifdef USE_VIDEO_CODEC
 	if (!m_serverVideo || !m_videoStreamsMenu)
 		return;
 	using Control = MumbleProto::VideoControl;
 	if (msg.operation() == Control::RESET) {
+		pmModel->clearVideoStream();
+		for (auto *action : m_videoStreamsMenu->actions())
+			action->setChecked(false);
 		m_videoStreamsMenu->clear();
+		return;
+	}
+	if (msg.operation() == Control::REJECT_PUBLISH) {
+		m_videoPreview->rejectShare(msg.request_id(), msg.rate_limited()
+			? tr("Too many sharing requests. Wait a moment and try again.") : QString());
 		return;
 	}
 	if (!msg.has_stream_id() || !msg.stream_id())
 		return;
+	if (msg.operation() == Control::VIEWERS || msg.operation() == Control::REQUEST_KEYFRAME) {
+		m_screenAudio->viewers(msg.stream_id(), msg.viewer_count());
+		m_videoPreview->updateViewers(msg.stream_id(), msg.viewer_count(), msg.operation() == Control::REQUEST_KEYFRAME,
+									  msg.tcp_only());
+		return;
+	}
+	if (msg.operation() == Control::STOP) {
+		pmModel->clearVideoStream(msg.stream_id());
+		if (Global::get().sh)
+			Global::get().sh->cancelVideoFrames(msg.stream_id());
+		m_screenAudio->stop(msg.stream_id());
+		const auto notice = m_videoPreview->endShare(msg.stream_id());
+		if (!notice.isEmpty())
+			Global::get().l->log(Log::Information, notice);
+	}
+	if (msg.operation() == Control::ANNOUNCE && msg.has_source() && msg.has_owner_session()
+		&& VideoLimits::validSize(msg.width(), msg.height(), msg.source() == Control::CAMERA)) {
+		pmModel->setVideoStream(ClientUser::get(msg.owner_session()), msg.stream_id(), msg.source() == Control::CAMERA);
+	}
+	if (msg.operation() == Control::ANNOUNCE && msg.has_owner_session()
+		&& msg.owner_session() == Global::get().uiSession && msg.has_request_id()) {
+		m_videoPreview->acknowledgeShare(msg.request_id(), msg.stream_id());
+		if (msg.source() == Control::DISPLAY && Global::get().sh->screenAudioEnabled
+			&& m_videoPreview->displayStream() == msg.stream_id())
+			m_screenAudio->published(msg.stream_id(), m_videoPreview.get());
+		return;
+	}
 	for (auto *action : m_videoStreamsMenu->actions()) {
 		if (action->data().toUInt() == msg.stream_id()) {
-			if (msg.operation() == Control::STOP)
+			if (msg.operation() == Control::REJECT_SUBSCRIBE) {
+				if (!action->isChecked() || msg.request_id() != action->property("subscriptionRequest").toUInt())
+					return;
+				action->setChecked(false);
+				Global::get().mw->msgBox(tr("The server declined this video subscription. Try again later."));
+			}
+			if (msg.operation() == Control::STOP) {
+				action->setChecked(false);
+				m_videoStreamsMenu->removeAction(action);
 				action->deleteLater();
+			}
 			return;
 		}
 	}
 	if (msg.operation() != Control::ANNOUNCE || !msg.has_source() || !msg.has_owner_session()
-		|| msg.owner_session() == Global::get().uiSession || m_videoStreamsMenu->actions().size() >= 128)
+		|| msg.owner_session() == Global::get().uiSession || m_videoStreamsMenu->actions().size() >= VideoLimits::MaxStreams)
 		return;
-	const auto *owner = ClientUser::get(msg.owner_session());
+	auto *owner = ClientUser::get(msg.owner_session());
 	if (!owner)
 		return;
 	const auto name = owner->qsName;
 	const auto source = msg.source() == Control::CAMERA ? tr("Camera") : tr("Screen");
-	auto *action = m_videoStreamsMenu->addAction(tr("%1 · %2").arg(name, source));
+	const auto title = tr("%1 · %2").arg(name, source);
+	auto *action = m_videoStreamsMenu->addAction(QString(title).replace(QLatin1Char('&'), QStringLiteral("&&")));
+	action->setIconText(name);
 	action->setData(msg.stream_id());
-	// Until the media path is available, show the catalog without subscribing.
-	action->setEnabled(false);
+	const auto id = msg.stream_id();
+	if (!VideoLimits::validSize(msg.width(), msg.height(), msg.source() == Control::CAMERA)) {
+		delete action;
+		return;
+	}
+	const QSize size(static_cast< int >(msg.width()), static_cast< int >(msg.height()));
+	action->setCheckable(true);
+	const bool firstOffer = m_videoStreamsMenu->actions().size() == 1;
+	const bool camera = msg.source() == Control::CAMERA;
+	const auto preview = !camera && msg.preview_rgb().size() == VideoLimits::PreviewBytes
+							 ? QByteArray::fromStdString(msg.preview_rgb()) : QByteArray();
+	m_videoPreview->addStreamOffer(action, camera, preview);
+	if (firstOffer && m_compact && !m_divider->folded())
+		m_contentTabs->setCurrentIndex(1);
+	if (!m_compact || (m_contentTabs->currentIndex() == 1 && !m_divider->folded()))
+		m_videoPreview->showStreamOffers();
+	connect(m_videoPreview.get(), &VideoPreview::remotePlaybackStopped, action, [action]() {
+		action->setChecked(false);
+	});
+	connect(action, &QAction::toggled, this, [this, action, id, size, name, camera, ownerSession = msg.owner_session()](bool enabled) {
+		auto server = Global::get().sh;
+		if (!server || !m_serverVideo)
+			return;
+		Control request;
+		request.set_stream_id(id);
+		if (!enabled) {
+			if (action->property("subscriptionRequest").toUInt()) {
+				action->setProperty("subscriptionRequest", 0u);
+				server->watchVideo(id, false);
+				request.set_operation(Control::UNSUBSCRIBE);
+				server->sendMessage(request);
+			}
+			return;
+		}
+		int activeStreams = 0;
+		for (const auto *entry : m_videoStreamsMenu->actions())
+			activeStreams += entry->isChecked() ? 1 : 0;
+		if (activeStreams > VideoLimits::MaxSubscriptions) {
+			Global::get().l->log(Log::Information, tr("You can watch up to %1 streams. Stop watching one to continue.")
+												   .arg(VideoLimits::MaxSubscriptions));
+			action->setChecked(false);
+			return;
+		}
+		auto decoder = std::shared_ptr< VideoDecoder >(VideoDecoder::create(size.width(), size.height()));
+		if (!decoder) {
+			Global::get().l->log(Log::Information, tr("Could not start the VP8 decoder for this stream."));
+			action->setChecked(false);
+			return;
+		}
+		request.set_operation(Control::SUBSCRIBE);
+		request.set_request_id(m_nextVideoSubscription++);
+		action->setProperty("subscriptionRequest", request.request_id());
+		server->watchVideo(id, true);
+		server->sendMessage(request);
+		if (m_compact) {
+			m_contentTabs->setCurrentIndex(1);
+			m_divider->expand();
+		}
+		auto *video = m_videoPreview->addRemoteVideo(name, action, camera);
+		auto *pane = video->parentWidget();
+		if (!camera && server->screenAudioEnabled)
+			attachScreenAudio(pane->findChild< QToolButton * >(QStringLiteral("screenSound")), id, ownerSession);
+		auto *timer = new QTimer(pane);
+		connect(action, &QAction::toggled, pane, [this, video, timer](bool active) {
+			if (!active) {
+				timer->stop();
+				m_videoPreview->removeRemoteVideo(video);
+			}
+		});
+		connect(action, &QObject::destroyed, pane, [this, video, timer]() {
+			timer->stop();
+			m_videoPreview->removeRemoteVideo(video);
+		});
+		auto *watcher = new QFutureWatcher< QVideoFrame >(pane);
+		auto state = std::make_shared< PlaybackState >();
+		connect(watcher, &QFutureWatcher< QVideoFrame >::finished, video, [video, watcher, state, timer, id]() {
+			state->decoding = false;
+			if (!timer->isActive())
+				return;
+			const auto frame = watcher->result();
+			state->waiting = !frame.isValid() || VideoFrameAssembly::Clock::now() >= state->deadline;
+			if (!frame.isValid() && Global::get().sh)
+				Global::get().sh->discardDependentVideoFrames(id);
+			if (!state->waiting) {
+				state->lastFrame.start();
+				video->videoSink()->setVideoFrame(frame);
+			}
+		});
+		VideoRecovery recovery;
+		connect(timer, &QTimer::timeout, video, [this, video, watcher, state, decoder, id, size, recovery,
+												previous = std::optional< std::uint64_t >{}]() mutable {
+			auto handler = Global::get().sh;
+			if (!handler)
+				return;
+			// A silent transport can lose the final packet without exposing a sequence gap.
+			if (state->lastFrame.isValid() && state->lastFrame.hasExpired(3000)) {
+				state->lastFrame.invalidate();
+				state->waiting = true;
+				video->videoSink()->setVideoFrame({});
+			}
+			if (recovery.shouldRequest(state->waiting || handler->videoNeedsKeyframe(id))) {
+				if (recovery.stalled() && m_videoPreview->pauseStalledVideo(video))
+					return;
+				Control request;
+				request.set_operation(Control::REQUEST_KEYFRAME);
+				request.set_stream_id(id);
+				handler->sendMessage(request);
+			}
+			if (state->decoding)
+				return;
+			auto packet = handler->takeVideoFrame(id);
+			if (!packet)
+				return;
+			const bool reset = state->waiting || (previous && *previous + 1 != packet->number);
+			state->deadline = packet->deadline;
+			state->decoding = true;
+			previous = packet->number;
+			watcher->setFuture(QtConcurrent::run(decodeVideoFrame, decoder, size, std::move(*packet), reset));
+		});
+		timer->start(33);
+	});
 #else
 	Q_UNUSED(msg);
 #endif

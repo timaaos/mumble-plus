@@ -50,6 +50,7 @@ class ConnectDialog;
 class QStackedWidget;
 #ifdef USE_VIDEO
 class VideoPreview;
+class ScreenAudioSender;
 class QSplitter;
 class QTabBar;
 class CompactDivider;
@@ -113,11 +114,16 @@ private:
 #ifdef USE_VIDEO
 	CompactDivider *m_divider = nullptr;
 	QTabBar *m_contentTabs = nullptr;
-	QLabel *m_videoHint = nullptr;
+	QWidget *m_videoHint = nullptr;
 	std::unique_ptr< QSplitter > m_videoSplitter;
 	std::unique_ptr< VideoPreview > m_videoPreview;
+	QMenu *m_videoMenu = nullptr;
 	QMenu *m_videoStreamsMenu = nullptr;
+	ScreenAudioSender *m_screenAudio = nullptr;
 	bool m_serverVideo = false;
+	bool m_desktopVideoFolded = false;
+	int m_videoHeight = 0;
+	unsigned int m_nextVideoSubscription = 1;
 #endif
 public:
 	void editProfile(bool create = false, const LocalProfile *imported = nullptr, bool firstRun = false);

@@ -1,4 +1,16 @@
 {
+  "Ayu": {
+    "Dark": {
+      "window": "#30374a", "base": "#1f2430", "avatar": "#5b6377", "speaking": "#bae67e", "surface": "#2d3343",
+      "text": "#cccac2", "muted": "#8a9199", "border": "#3d4658",
+      "accent": "#ffcc66", "accent_text": "#1f2430", "link": "#73d0ff"
+    },
+    "Light": {
+      "window": "#e4e4e4", "base": "#fafafa", "avatar": "#b0bccb", "speaking": "#0b5d48", "surface": "#e8e8e8",
+      "text": "#5c6166", "muted": "#6b7280", "border": "#c8c8c8",
+      "accent": "#c25f00", "accent_text": "#ffffff", "link": "#399ee6"
+    }
+  },
   "Catppuccin": {
     "Latte": {
       "window": "#e0e3ed", "base": "#f7f8fc", "avatar": "#a09bb7", "speaking": "#005639", "surface": "#dce0e8",
@@ -28,11 +40,16 @@
       "accent": "#bd93f9", "accent_text": "#282a36", "link": "#8be9fd"
     }
   },
-  "Discord": {
+  "Everforest": {
     "Dark": {
-      "window": "#36393f", "base": "#222428", "avatar": "#5d6384", "speaking": "#63e6ac", "surface": "#404249",
-      "text": "#f2f3f5", "muted": "#b5bac1", "border": "#6d6f78",
-      "accent": "#4856cd", "accent_text": "#ffffff", "link": "#00b0f4"
+      "window": "#343f44", "base": "#232a2e", "avatar": "#4b5953", "speaking": "#a7c080", "surface": "#2d353b",
+      "text": "#d3c6aa", "muted": "#859289", "border": "#475258",
+      "accent": "#a7c080", "accent_text": "#232a2e", "link": "#7fbbb3"
+    },
+    "Light": {
+      "window": "#e4dec6", "base": "#fdf6e3", "avatar": "#a8b8ac", "speaking": "#00695c", "surface": "#efebd4",
+      "text": "#5c6a72", "muted": "#6f7d74", "border": "#b8bfae",
+      "accent": "#6b7f00", "accent_text": "#fdf6e3", "link": "#3a94c5"
     }
   },
   "Gruvbox": {
@@ -47,6 +64,51 @@
       "accent": "#714800", "accent_text": "#fbf1c7", "link": "#076678"
     }
   },
+  "Kanagawa": {
+    "Dark": {
+      "window": "#32323f", "base": "#1f1f28", "avatar": "#4e5468", "speaking": "#98bb6c", "surface": "#363646",
+      "text": "#dcd7ba", "muted": "#a6a69c", "border": "#54546d",
+      "accent": "#7e9cd8", "accent_text": "#1f1f28", "link": "#7fb4ca"
+    }
+  },
+  "Monokai": {
+    "Dark": {
+      "window": "#34352f", "base": "#272822", "avatar": "#6f6e66", "speaking": "#a6e22e", "surface": "#3e3d32",
+      "text": "#f8f8f2", "muted": "#b5b4a5", "border": "#75715e",
+      "accent": "#f92672", "accent_text": "#f8f8f2", "link": "#66d9ef"
+    }
+  },
+  "Nord": {
+    "Dark": {
+      "window": "#363e4e", "base": "#202630", "avatar": "#596d82", "speaking": "#a3e6c3", "surface": "#3b4252",
+      "text": "#eceff4", "muted": "#d8dee9", "border": "#616e88",
+      "accent": "#88c0d0", "accent_text": "#2e3440", "link": "#8fbcbb"
+    }
+  },
+  "One Dark": {
+    "Dark": {
+      "window": "#3a404c", "base": "#282c34", "avatar": "#4d5b76", "speaking": "#98c379", "surface": "#333842",
+      "text": "#abb2bf", "muted": "#8f96a3", "border": "#545862",
+      "accent": "#61afef", "accent_text": "#1e2228", "link": "#56b6c2"
+    }
+  },
+  "Rosé Pine": {
+    "Main": {
+      "window": "#2e2a42", "base": "#191724", "avatar": "#67627e", "speaking": "#9ccfd8", "surface": "#26233a",
+      "text": "#e0def4", "muted": "#908caa", "border": "#524f67",
+      "accent": "#c4a7e7", "accent_text": "#191724", "link": "#9ccfd8"
+    },
+    "Moon": {
+      "window": "#322e4a", "base": "#232136", "avatar": "#625e7b", "speaking": "#9ccfd8", "surface": "#393552",
+      "text": "#e0def4", "muted": "#908caa", "border": "#56526e",
+      "accent": "#c4a7e7", "accent_text": "#232136", "link": "#9ccfd8"
+    },
+    "Dawn": {
+      "window": "#e8dfd6", "base": "#faf4ed", "avatar": "#b0abc4", "speaking": "#1d5e75", "surface": "#fffaf3",
+      "text": "#575279", "muted": "#6e6a86", "border": "#cecacd",
+      "accent": "#806a99", "accent_text": "#faf4ed", "link": "#286983"
+    }
+  },
   "Solarized": {
     "Dark": {
       "window": "#003846", "base": "#001f28", "avatar": "#476770", "speaking": "#66e4cf", "surface": "#164450",
@@ -59,11 +121,11 @@
       "accent": "#006ba6", "accent_text": "#fdf6e3", "link": "#006ba6"
     }
   },
-  "Nord": {
+  "Tokyo Night": {
     "Dark": {
-      "window": "#363e4e", "base": "#202630", "avatar": "#596d82", "speaking": "#a3e6c3", "surface": "#3b4252",
-      "text": "#eceff4", "muted": "#d8dee9", "border": "#616e88",
-      "accent": "#88c0d0", "accent_text": "#2e3440", "link": "#8fbcbb"
+      "window": "#282d40", "base": "#1a1b26", "avatar": "#5a648f", "speaking": "#9ece6a", "surface": "#292e42",
+      "text": "#c0caf5", "muted": "#a9b1d6", "border": "#3b4261",
+      "accent": "#7aa2f7", "accent_text": "#1a1b26", "link": "#7dcfff"
     }
   }
 }

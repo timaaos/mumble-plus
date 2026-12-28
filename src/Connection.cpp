@@ -207,6 +207,10 @@ void Connection::sendMessage(const QByteArray &qbaMsg) {
 	qtsSocket->write(qbaMsg);
 }
 
+qint64 Connection::pendingWriteBytes() const {
+	return qtsSocket->bytesToWrite() + qtsSocket->encryptedBytesToWrite();
+}
+
 void Connection::forceFlush() {
 	if (qtsSocket->state() != QAbstractSocket::ConnectedState)
 		return;

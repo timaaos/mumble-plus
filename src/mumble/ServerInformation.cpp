@@ -46,6 +46,8 @@ ServerInformation::ServerInformation(QWidget *parent, const QString &description
 	name->setFont(font);
 	header->addWidget(badge);
 	header->addWidget(name, 1);
+	if (Global::get().sh && Global::get().sh->isMumblePlus)
+		header->addWidget(new QLabel(QStringLiteral("MumblePlus"), this));
 	verticalLayout_2->insertLayout(0, header);
 	if (!description.isEmpty()) {
 		auto *about = new QTextBrowser(this);

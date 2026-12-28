@@ -40,8 +40,13 @@ sudo apt -y install \
 	build-essential \
 	ninja-build \
 	pkg-config \
+	ffmpeg \
+	libavcodec-dev \
+	libavutil-dev \
+	libswscale-dev \
 	qt6-base-dev \
 	weston \
+	libxcb-cursor0 \
 	xvfb \
 	xauth \
 	qmake6 \
@@ -52,6 +57,7 @@ sudo apt -y install \
 	libboost-dev \
 	libssl-dev \
 	libprotobuf-dev \
+	python3-protobuf \
 	protobuf-compiler \
 	libprotoc-dev \
 	libcap-dev \

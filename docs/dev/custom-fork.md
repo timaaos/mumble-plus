@@ -1,31 +1,70 @@
 # Developing MumblePlus
 
-The fork adds optional features while retaining interoperability with standard
-Mumble clients and servers. Screen sharing and camera video are the first planned
-features. Local screen, window, and camera previews are implemented; transmitting
-video to other users is not implemented yet.
+MumblePlus supports experimental screen, window and camera sharing with a
+MumblePlus server. Standard Mumble clients can still join for voice and chat.
 
-## Video preview
+## Video sharing
 
-See the [video integration plan](video-integration.md) for the proposed multi-stream client and server work.
+The `linux-dev` preset and desktop release workflows enable `-Dvideo=ON` and
+`-Dvideo-codec=ON`. They require Qt 6.6 or newer with Multimedia, Widgets and
+Concurrent, plus FFmpeg with libvpx, libavcodec, libavutil and libswscale.
+The Nix shell includes these dependencies. Run `mumble --check-video` to test
+Qt capture initialization and a synthetic VP8 round trip without recording.
 
-The `linux-dev` preset enables `-Dvideo=ON`, requiring Qt 6.6 or newer with the
-Multimedia and MultimediaWidgets modules. The Nix shell includes them. Other
-builds can opt in with the same CMake option; voice-only builds do not need these
-modules. The overlay and its 32-bit companion are off by default in this fork.
-Existing build caches keep their explicitly configured overlay values.
+Set `experimentalvideo=true` in the server INI and restart the server to enable
+sharing. The client and server negotiate support during login. Video uses the
+existing encrypted UDP and TLS connections. No extra ports are required.
 
-Use **Video > Preview screen**, **Preview window**, or **Preview camera** to select
-a source. The preview appears above the chat log, separated by a draggable
-divider. The channel tree and chat input retain their layout. Only one source is
-previewed at a time. **Stop preview** releases the source, clears the last video
-frame, and collapses the area. Hiding the preview or its containing window/dock,
-disconnecting from the server, or exiting also stops capture. Starting another
-source invalidates any outstanding camera-permission request.
+Open the sharing menu beside mute and deafen or use the **Video** menu.
+Choose **Share screen** or **Share camera** and select a source.
+Sharing starts automatically once capture produces a frame and the server
+approves the request. The camera and display can run simultaneously. Click
+the active source in the menu to stop it, or use **Stop sharing** to end both
+broadcasts while keeping remote feeds open.
 
-Previews are local and labelled **not shared**. No microphone is attached to the
-video capture session, and no video is sent to the server. Starting a preview
-never happens automatically on connection or startup.
+### Sharing sound
+
+After starting a screen share, use the same menu to turn on **Share application
+sound** or **Share desktop sound except Mumble**. Sound starts off and resets
+when the share stops. The menu uses the existing capture selection. A window
+shares the owning application's sound, which can include other windows of that
+app. Desktop sharing can include notifications and other applications.
+Viewers click the speaker on a playing tile to mute it or change its volume.
+The setting is local to that playback and independent of microphone volume.
+
+- Windows uses process loopback (Windows build 20348 or newer). A window
+  includes its owning process and descendants. Desktop capture excludes the
+  publishing Mumble process and its descendants. Sound is refused for a window
+  whose process tree contains the publishing client, such as its launcher.
+- macOS 13 and later uses ScreenCaptureKit with current-process audio excluded.
+- Linux uses individual PulseAudio playback streams, including those provided
+  by compatible PipeWire servers. It skips Mumble and unidentified processes.
+  X11 window capture matches the owning process ID. The Wayland portal
+  does not expose the chosen window ID to Qt. The desktop sound option
+  therefore covers other applications even if the portal is showing a window.
+- If a native window ID is unavailable for a window selected inside Mumble,
+  its audio option is hidden. No microphone is opened by screen sharing.
+  Older servers and clients continue to use the existing voice mix.
+
+### Watching streams
+
+On desktop drag the divider up to fold the grid or down to reopen it.
+**Video > Show video panel** toggles the same panel. In compact mode use the Video tab.
+Cameras play automatically. Each screen tile shows a blurred snapshot
+from the start of the share. Click it to start watching. Older publishers
+without thumbnail support show a plain tile until playback starts.
+Click a playing tile to toggle focus. The crossed-eye button stops reception
+and leaves a blurred thumbnail. Click it to resume. The pop-out button moves
+the feed into its own window. F11 toggles fullscreen, Escape exits fullscreen
+and closing the window returns the feed to the grid. Hover an active source
+button to see its viewer count.
+
+The grid always includes avatars for people in your channel
+who have no active camera or screen share. This also works in a voice-only
+conversation on a video-enabled server. Avatar tiles use the channel list's
+profile pictures and speaking indicators without subscribing to any streams.
+TCP fallback supports one incoming feed at a time. Moving channels stops active
+broadcasts. Folding either panel pauses incoming feeds after half a second. Separate windows and your broadcasts stay live.
 
 On Wayland, screen/window selection is delegated to the system ScreenCast portal
 through Qt's FFmpeg backend; the compositor's portal implementation and PipeWire
@@ -34,14 +73,13 @@ windows. Camera access requests the platform's permission before activation.
 Capture availability depends on Qt's platform backend and OS permissions;
 permission denial and capture errors are displayed in the preview area.
 
-The initial preview does not yet include remote streams, simultaneous sources,
-grid mode, a separate pop-out, or saved divider proportions. Those follow the
-capture and transport prototype.
+See the [video integration plan](video-integration.md) for the remaining
+performance and compatibility checks.
 
 ## Appearance
 
 When disconnected, the default sidebar layout shows the server browser.
-Favorites, local servers and the public directory share a scrollable list.
+The public directory is disabled by default. When enabled, it appears alongside favorites and local servers.
 Search by name or host. Public entries stay visible even with no users or
 ping replies. Right-click the server list and toggle **Show public servers**.
 If fetching the directory fails, use **Retry public server list** in the same
@@ -129,9 +167,16 @@ The server and stock clients retain their existing avatar behavior.
 
 Below 600 logical pixels the full-width profile sits above the channels.
 Drag the divider above Chat and Video down to leave only the tabs.
-Drag it back up or select either tab to reopen the pane. Folding or returning to Chat stops capture.
-Choosing a preview source opens Video. The menu button replaces the menus
+Drag it back up or select either tab to reopen the pane. Folding or returning to Chat pauses incoming video.
+Choosing a source opens Video. The menu button replaces the menus
 when they would crowd the window controls.
+
+Set `servername="My server"` in the server INI for a custom display name
+(up to 128 UTF-8 bytes, shared across virtual servers). This leaves public
+registration and the actual root channel name unchanged. MumblePlus sends
+ServerSync field 51004 when a client requests the description. An empty
+name falls back to the existing root title or host. Server information
+identifies MumblePlus even with video disabled.
 
 The top channel keeps its join and context actions. The information button
 shows connection details and the optional `serverdescription` from the server
@@ -328,8 +373,8 @@ unmodified upstream binaries, not only tests between forked endpoints.
    signaling sizes, rates, and pending requests. Advertised capability alone
    never grants permission.
 4. **Screen-sharing slice:** publish one selected screen or window to multiple
-   consenting viewers in the same channel. Include preview, a sharing indicator,
-   Stop sharing, and click-to-watch. Start with Linux Wayland portal/PipeWire
+   viewers in the same channel. Include a sharing indicator, Stop sharing,
+   automatic grid playback and per-stream stop controls. Start with Linux Wayland portal/PipeWire
    and X11 capture, targeting configurable quality up to 1080p at 30 fps.
 5. **Camera video:** add camera selection, preview, participant video, and
    concurrent screen/camera tracks using the same media transport.
@@ -361,7 +406,7 @@ insufficient. Keep media work out of the server's voice thread and follow
 Acceptance includes packet loss, blocked UDP, changing bandwidth, stalled viewers,
 late joins requiring a keyframe, and service failure while voice continues.
 Choose measurable voice-latency and video-resource budgets from the baseline
-before evaluating the implementation. System-audio sharing, recording, and remote
+before evaluating the implementation. Recording and remote
 control are deferred.
 
 
@@ -370,5 +415,23 @@ control are deferred.
 Pushes to master run one unsigned release build per platform (Linux x86-64,
 Windows x86-64 and macOS ARM64). Dispatch MumblePlus with linux_arm enabled
 to substitute ARM64 Linux. Dispatch the FreeBSD workflow separately. Artifacts
-expire after five days. These builds use the default video-off configuration.
+expire after five days. Desktop builds include video and run the packaged client with `--check-video`.
 No upstream build number, signing service or publication token is required.
+
+## MumblePlus server on Docker Compose
+
+The Linux x86-64 build on master publishes `ghcr.io/<owner>/<repository>-server:latest`
+and a tag containing the full commit SHA. The first GHCR package is private by
+default. Make it public or authenticate Docker with a token that can read packages.
+
+The image runs as UID 1000 and reads `MUMBLE_CUSTOM_CONFIG_FILE`, defaulting
+to `/config/murmur.ini`. Keep the existing database path, bind mounts, and
+TCP and UDP port mappings. Check that the container user can read the config
+and write the database directory, including SQLite journal files. If the old
+container used a different UID and GID, set Compose's `user` to that numeric pair.
+
+Pull the image before downtime. Stop the old container and back up the complete
+data directory and config before starting the new server. Add
+`experimentalvideo=true` under the general settings in the INI to enable video.
+Stock clients can continue to use voice and chat. To roll back, stop the new
+server and restore the backup and previous image tag before restarting.

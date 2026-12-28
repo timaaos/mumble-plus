@@ -1,6 +1,6 @@
 # MumblePlus video integration
 
-Proposal for the desktop client and Murmur. The existing Qt preview is local only.
+Experimental implementation for the desktop client and Murmur. See the [setup guide](custom-fork.md#video-sharing) for enabling it.
 The first release should let two people share screens in the same channel while
 either or both also use a camera. A third person using stock Mumble must still
 be able to talk, hear and chat without receiving video.
@@ -38,8 +38,9 @@ promise end-to-end confidentiality from the server operator.
   uses a WebRTC selective forwarding unit. Borrow the separation between
   publishing and watching. Keep our existing Murmur deployment and ports.
 - [Kallisti](https://github.com/kallisti-chat/kallisti) demonstrates concurrent
-  streams alongside Mumble clients. For MumblePlus, keep desktop audio out of
-  the first release so stock users hear exactly the existing voice mix.
+  streams alongside Mumble clients. MumblePlus keeps optional display
+  audio separate from microphone audio. Only endpoints negotiating
+  `screen_audio` in Authenticate and ServerSync exchange these packets.
 - [LiveKit subscriptions](https://docs.livekit.io/transport/media/subscribe/)
   inform the visibility policy. [Jitsi's codec evaluation](https://jitsi.org/blog/av1-and-more-how-does-jitsi-meet-pick-video-codecs/)
   suggests measuring CPU, bandwidth and readability before adding codecs.
@@ -47,19 +48,22 @@ promise end-to-end confidentiality from the server operator.
 ## What people see
 
 1. Join a channel with the camera and screen off. Show passive status icons
-   beside names. No automatic focus, tab change or remote video download.
-2. Open Video to see one grid containing cameras and screen shares. Give each
+   beside names and the sharing controls above chat on desktop.
+2. The first available stream opens the grid unless the compact panel is folded.
+   Start cameras automatically up to the transport limit. Screen shares start on click. Give each
    tile an owner and source label. Keep positions stable when people speak.
-   An optional Show everyone mode can add avatar tiles without subscriptions.
+   Always include channel members without video as avatar tiles without subscriptions.
+   Center 16:9 tiles and stack them vertically in narrow windows.
 3. Click a tile to enlarge it above a strip of the other feeds. Click again
    to return to the grid. Keep the channel list visible. If the focused feed
    stops, return to the grid without picking another feed.
-4. Camera and Share screen are independent. Preview the exact source privately,
-   show the destination channel, then require Start. A cancelled picker or a
-   denied request sends no frames. Show the local preview without a server echo.
+4. Share camera and Share screen are independent. Selecting a source starts
+   sharing after the first valid frame and server approval. A cancelled picker
+   or a denied request sends no frames. Show the local feed without a server echo.
 5. Switching to Chat or folding the panel pauses incoming video after a short
    grace period. Keep explicit broadcasts running with visible stop controls
-   on the profile bar. Closing a private preview still stops capture. Never
+   in the sharing menu beside mute and deafen. On desktop drag the divider up
+   or toggle Video → Show video panel. Never
    carry a broadcast into another channel or restart it after reconnecting.
    Keep the existing splitter height and folded tab behavior.
 
@@ -67,14 +71,17 @@ promise end-to-end confidentiality from the server operator.
 
 - **Negotiate first.** A client advertises a video protocol revision and
   actual decoder support in an optional handshake field. The server explicitly
-  confirms a compatible revision, codecs, permissions and limits. Without
-  confirmation only local preview is available. Never send new message types
+  confirms revision 1, which specifies VP8. The server checks permissions on publication. Without
+  confirmation hide the video controls. Never send new message types
   to unnegotiated peers. Check the fork's existing fields in `src/Mumble.proto`
   before assigning numbers.
 - **Authorize each stream.** Murmur binds a stream ID to the authenticated
   session, current channel and source kind. Issue a fresh ID on restart.
   Allow at most one camera and one display or window per publisher initially.
-  A stream announcement carries metadata only. Viewers subscribe by ID.
+  Screen publishers include one 16 × 9 RGB888 snapshot in the announcement.
+  Murmur keeps these 432 bytes with the stream for late joiners and discards
+  malformed or camera thumbnails. Clients enlarge the snapshot with smooth
+  interpolation. Viewers subscribe by ID for playback.
   Restrict forwarding to authorized subscribers in the same channel. Linked
   channels, listeners and whisper targets do not inherit access. Revoke routes
   on moves, permission changes, stop and disconnect before forwarding again.
@@ -88,29 +95,29 @@ promise end-to-end confidentiality from the server operator.
   encoded frame size, dimensions, decoded memory and frame age. Discard stale or
   incomplete frames. Coalesce and rate-limit keyframe requests on join or loss.
   A late frame must never recreate a stopped stream.
+  Each fragment carries up to 960 bytes of VP8 data. The sender reserves
+  64 bytes per fragment for overhead. The 96 KiB UDP budget allows at most
+  96 fragments and 92,160 payload bytes. The 64,000-byte TCP budget allows
+  59,968 payload bytes. Recheck the budget when the transport changes.
 - **Account for TCP-only users.** Add a separately tested, capped tunnel mode
   after UDP works. Check each leg independently. Start with one selected feed
   at reduced bitrate. Drop whole video frames before they enter a congested TCP
   queue and pause video if voice suffers. Already queued bytes cannot be
-  overtaken. Until this passes testing, show a clear UDP-required message
-  and keep voice working. Never silently use the generic voice fallback.
+  overtaken. The client marks paused feeds with a Resume action. Never silently
+  use the generic voice fallback.
 
 ## Implementation boundaries in this fork
 
-- `src/mumble/VideoPreview.cpp` currently owns one capture session and stops
-  it on hide. Give each source its own controller and expose a video sink for
-  local rendering and encoding. Keep at most one unencoded frame waiting per
-  source. Replace it with a newer frame under load. Avoid a CPU readback for
-  the local preview. Measure conversion, scaling and memory copies on Wayland.
-- `src/mumble/ServerHandler.cpp` currently tunnels a datagram automatically
-  when UDP is unavailable. Give video an explicit transport policy. Media
-  workers submit bounded batches to the transport owner. Do not queue an
-  unbounded Qt event per fragment or hold the UDP lock across a frame.
-- `src/murmur/Server.cpp` currently clears `aiUdpFlag` on entry to the TCP
-  tunnel handler, before examining the message type. A tunneled video packet
-  must never switch voice to TCP. Keep the audio behavior for valid audio,
-  track video availability independently and test silent viewers using only
-  the existing connectivity probes. Never require someone to unmute to watch.
+- `src/mumble/VideoPreview.cpp` owns separate camera and display sessions.
+  Each encoder consumes the latest available frame on a Qt worker. Measure
+  conversion, scaling and memory copies on Wayland.
+- `src/mumble/ServerHandler.cpp` sends up to eight fragments per batch, with
+  one pending frame per stream. Video starts on TCP until the first UDP ping
+  reply and returns to TCP after 20 seconds without a reply. Forced TCP
+  suppresses UDP probes.
+- `src/murmur/Server.cpp` dispatches video before processing voice packets.
+  The server assembles complete frames for TCP viewers and checks subscription
+  generations before delivery. Test silent viewers with connectivity probes.
 - Cache eligible subscribers per stream on control changes and use stable
   session and stream generations, never queued raw user pointers. Revalidate
   membership at dispatch. Share immutable encoded fragment data across sends.
@@ -120,6 +127,15 @@ promise end-to-end confidentiality from the server operator.
   the aggregate egress budget. Prefer discarding obsolete raw frames before
   encoding. If abandoning an encoded reference frame, recover at a decodable
   boundary instead of blindly forwarding its dependents.
+
+## Display audio
+
+A single 20 ms stereo Opus packet at 48 kHz travels in a VideoFragment
+with `screen_audio` set. It has its own sequence, one fragment and no
+keyframe flag. Murmur checks the stream owner, display type, channel,
+subscription and negotiated audio capability before forwarding. The TCP
+fallback queues audio separately from incomplete video frames. Clients
+hold up to six packets for ordering and discard packets aged 140 ms or more.
 
 ## Quality and feedback
 
@@ -173,7 +189,9 @@ show avatars or paused tiles for excess feeds and prioritize the selected one.
 
 ## Build constraints
 
-The existing `-Dvideo=ON` path needs Qt 6.6 or newer. The current Ubuntu
-AppImage uses Qt 6.4.2. Add a newer Qt build to CI before promising video in
-that artifact. Preserve voice-only builds. Keep capture and transport behind
-separate interfaces for a future Android backend or browser gateway.
+The desktop build uses `-Dvideo=ON -Dvideo-codec=ON`, Qt 6.6 or newer and
+FFmpeg with VP8 support. Linux CI uses Qt 6.8.3. The package checks run
+`--check-video` on Linux, Windows and macOS. This verifies initialization
+and a synthetic VP8 round trip. Real capture and playback still require
+platform-specific tests. Preserve voice-only builds and keep capture and
+transport separate for a future Android backend or browser gateway.

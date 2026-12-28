@@ -35,7 +35,7 @@ start "" "%~dp0mumble.exe" --config "%~dp0data\mumble_settings.json" --default-c
 
 # Launch from the staged folder without developer tools or build DLLs on PATH.
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-$process = Start-Process "$dest/mumble.exe" -WorkingDirectory $dest.FullName -ArgumentList '--version' -PassThru
+$process = Start-Process "$dest/mumble.exe" -WorkingDirectory $dest.FullName -ArgumentList '--check-video' -PassThru
 if (!$process.WaitForExit(30000)) {
     $process.Kill()
     throw 'Portable client startup timed out'
