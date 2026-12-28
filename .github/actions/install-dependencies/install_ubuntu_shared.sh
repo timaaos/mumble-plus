@@ -6,8 +6,11 @@ set -x
 source "$( dirname "$0" )/common.sh"
 
 # Bound stalled transfers and package-manager lock waits on hosted runners.
+apt_sources=()
 apt_get() {
-	sudo env DEBIAN_FRONTEND=noninteractive apt-get \
+	local limit=$1
+	shift
+	sudo env DEBIAN_FRONTEND=noninteractive timeout --kill-after=15s "$limit" apt-get "${apt_sources[@]}" \
 		-o Acquire::Retries=2 \
 		-o Acquire::http::Timeout=30 \
 		-o Acquire::https::Timeout=30 \
@@ -15,13 +18,33 @@ apt_get() {
 		"$@"
 }
 
-echo "Refreshing Ubuntu package indexes"
-apt_get update
+# A slow mirror can keep sending data without ever hitting the HTTP timeout.
+# Only interrupt downloads. APT reuses completed archives on the second pass.
+install_packages() {
+	if ! apt_get 2m update || ! apt_get 4m install --download-only "$@"; then
+		echo "::warning::Retrying Ubuntu downloads using the main archive"
+		sources=$(mktemp -d)
+		trap 'rm -rf "$sources"' EXIT
+		chmod 755 "$sources"
+		mirror=archive.ubuntu.com/ubuntu
+		if [[ $(dpkg --print-architecture) == arm64 ]]; then
+			mirror=ports.ubuntu.com/ubuntu-ports
+		fi
+		for file in /etc/apt/sources.list /etc/apt/sources.list.d/*.{sources,list}; do
+			[[ -f "$file" ]] || continue
+			sed -E "s#https?://azure[.]archive[.]ubuntu[.]com/ubuntu(-ports)?#https://$mirror#g" "$file" > "$sources/${file##*/}"
+		done
+		apt_sources=(-o Dir::Etc::sourcelist=- -o "Dir::Etc::sourceparts=$sources")
+		apt_get 2m update
+		apt_get 7m install --download-only "$@"
+	fi
+	apt_get 0 install --no-download "$@"
+}
 
 # Both runner architectures build native binaries. The next workflow step
 # supplies Qt (including Multimedia) so only install its system dependencies.
 echo "Installing native build and test dependencies"
-apt_get install -y --no-install-recommends \
+install_packages -y --no-install-recommends \
 	"${MUMBLE_CC:-gcc}" "${MUMBLE_CXX:-g++}" \
 	build-essential \
 	ninja-build \

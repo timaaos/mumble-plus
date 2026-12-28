@@ -73,7 +73,7 @@ jobs:
 
     - name: Install build dependencies
       uses: ./.github/actions/install-dependencies
-      timeout-minutes: ${{ runner.os == 'Linux' && 12 || 45 }}
+      timeout-minutes: ${{ runner.os == 'Linux' && 20 || 45 }}
       with:
           type: ${{ matrix.type }}
           os: ${{ matrix.os }}
