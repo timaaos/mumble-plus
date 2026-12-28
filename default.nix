@@ -28,6 +28,7 @@ pkgs.stdenv.mkDerivation {
   nativeBuildInputs = with pkgs; [
     cmake
     ninja
+    librsvg
     pkg-config
     python3
     qt6.qttools
@@ -126,8 +127,10 @@ pkgs.stdenv.mkDerivation {
       --replace-fail 'Name=Mumble' 'Name=MumblePlus' \
       --replace-fail 'Exec=mumble %u' 'Exec=mumble-plus %u' \
       --replace-fail 'Icon=mumble' 'Icon=mumble-plus'
-    install -Dm644 "$src/icons/mumble.svg" "$out/share/icons/hicolor/scalable/apps/mumble-plus.svg"
-    install -Dm644 "$src/icons/mumble_256x256.png" "$out/share/icons/hicolor/256x256/apps/mumble-plus.png"
+    icons="$out/share/icons/hicolor"
+    install -Dm644 "$src/icons/mumble-plus.svg" "$icons/scalable/apps/mumble-plus.svg"
+    mkdir -p "$icons/256x256/apps"
+    rsvg-convert -w 256 -h 256 "$src/icons/mumble-plus.svg" -o "$icons/256x256/apps/mumble-plus.png"
     install -Dm644 "$src/LICENSE" "$out/share/doc/mumble-plus/LICENSE"
     runHook postInstall
   '';

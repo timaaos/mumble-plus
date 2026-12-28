@@ -877,12 +877,9 @@ void MainWindow::setupGui() {
 }
 
 void MainWindow::updateWindowTitle() {
-	QString title;
-	if (Global::get().s.bMinimalView) {
-		title = tr("Mumble - Minimal View");
-	} else {
-		title = tr("Mumble");
-	}
+	QString title = QGuiApplication::applicationDisplayName();
+	if (Global::get().s.bMinimalView)
+		title = tr("Mumble - Minimal View").replace(QLatin1String("Mumble"), title);
 
 	if (!Global::get().windowTitlePostfix.isEmpty()) {
 		title += QString::fromLatin1(" | %1").arg(Global::get().windowTitlePostfix);

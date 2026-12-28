@@ -234,21 +234,42 @@ release name.
 
 ## Install the NixOS client
 
-### From GitHub
+### From GitHub without a flake input
 
-With flakes enabled, run the development branch directly or install it in
+For a channel-based NixOS configuration, add this entry to your existing
+`environment.systemPackages` list, then run `sudo nixos-rebuild switch`.
+
+```nix
+environment.systemPackages = [
+  (import (builtins.fetchTarball "https://github.com/timaaos/mumble/archive/master.tar.gz") { inherit pkgs; })
+];
+```
+
+This tracks master subject to Nix's fetch cache. For a pure flake evaluation
+without adding an input, use a full commit ID in place of `REV` below.
+Update the ID when you want to upgrade.
+
+```nix
+environment.systemPackages = [
+  (builtins.getFlake "github:timaaos/mumble/REV").packages.${pkgs.stdenv.hostPlatform.system}.default
+];
+```
+
+### Using flakes
+
+With flakes enabled, run the master branch directly or install it in
 your user profile. Nix fetches the three required submodules at pinned
 revisions when the source archive omits them.
 
 ```sh
-nix run github:timaaos/mumble-plus/feature/video
-nix profile add github:timaaos/mumble-plus/feature/video
+nix run github:timaaos/mumble/master
+nix profile add github:timaaos/mumble/master
 ```
 
 For a flake-based NixOS configuration, add this input to your flake.
 
 ```nix
-inputs.mumble-plus.url = "github:timaaos/mumble-plus/feature/video";
+inputs.mumble-plus.url = "github:timaaos/mumble/master";
 ```
 
 Expose your flake inputs to your NixOS module through

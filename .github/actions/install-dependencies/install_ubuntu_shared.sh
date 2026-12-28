@@ -5,38 +5,24 @@ set -x
 
 source "$( dirname "$0" )/common.sh"
 
-source /etc/os-release
+# Bound stalled transfers and package-manager lock waits on hosted runners.
+apt_get() {
+	sudo env DEBIAN_FRONTEND=noninteractive apt-get \
+		-o Acquire::Retries=2 \
+		-o Acquire::http::Timeout=30 \
+		-o Acquire::https::Timeout=30 \
+		-o DPkg::Lock::Timeout=60 \
+		"$@"
+}
 
-sudo apt update
+echo "Refreshing Ubuntu package indexes"
+apt_get update
 
-if [ -z "$MUMBLE_ARCH" ]; then
-	MUMBLE_ARCH=x86_64
-fi
-
-if [ -z "$MUMBLE_CC" ]; then
-	MUMBLE_CC=gcc
-	MUMBLE_CXX=g++
-fi
-
-case $MUMBLE_CC in
-	gcc|gcc-*)
-		if [[ "$MUMBLE_ARCH" = "x86_64" ]]; then
-			sudo apt -y install $MUMBLE_CC-multilib $MUMBLE_CXX-multilib
-		else
-			sudo apt -y install $MUMBLE_CC $MUMBLE_CXX
-		fi
-		;;
-	clang|clang-*)
-		# Unfortunately there is no package that pulls in the default libstdc++ alone.
-		if [[ "$MUMBLE_ARCH" = "x86_64" ]]; then
-			sudo apt -y install $MUMBLE_CC g++-multilib
-		else
-			sudo apt -y install $MUMBLE_CC g++
-		fi
-		;;
-esac
-
-sudo apt -y install \
+# Both runner architectures build native binaries. The next workflow step
+# supplies Qt (including Multimedia) so only install its system dependencies.
+echo "Installing native build and test dependencies"
+apt_get install -y --no-install-recommends \
+	"${MUMBLE_CC:-gcc}" "${MUMBLE_CXX:-g++}" \
 	build-essential \
 	ninja-build \
 	pkg-config \
@@ -44,16 +30,21 @@ sudo apt -y install \
 	libavcodec-dev \
 	libavutil-dev \
 	libswscale-dev \
-	qt6-base-dev \
+	libx11-xcb1 \
+	libxkbcommon-dev \
+	libgl1-mesa-dev \
+	libxkbcommon-x11-0 \
+	libxcb-icccm4 \
+	libxcb-keysyms1 \
+	libxcb-shape0 \
+	libxcb-xinerama0 \
+	libwayland-client0 \
+	libwayland-cursor0 \
+	libwayland-egl1 \
 	weston \
 	libxcb-cursor0 \
 	xvfb \
 	xauth \
-	qmake6 \
-	qt6-wayland \
-	libqt6sql6-sqlite \
-	qt6-svg-dev \
-	qt6-tools-dev \
 	libboost-dev \
 	libssl-dev \
 	libprotobuf-dev \
@@ -64,7 +55,6 @@ sudo apt -y install \
 	libxi-dev \
 	libasound2-dev \
 	libasound2-plugins \
-	libasound2-plugins-extra \
 	libogg-dev \
 	libsndfile1-dev \
 	libgif-dev \
@@ -77,10 +67,13 @@ sudo apt -y install \
 	libpoco-dev \
 	nlohmann-json3-dev \
 	libcli11-dev \
+	libmysqlclient-dev \
+	libpq-dev \
 	libsoci-dev \
 	libutfcpp-dev \
 	libsqlite3-dev
 
+echo "Configuring test databases"
 # MySQL and PostgreSQL are pre-installed on GitHub-hosted runners.
 # Set them up for the Mumble tests
 echo -e "[mysqld]\nlog-bin-trust-function-creators = 1" | sudo tee -a /etc/mysql/my.cnf

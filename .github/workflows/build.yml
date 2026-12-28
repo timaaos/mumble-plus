@@ -58,7 +58,9 @@ jobs:
       run: $GITHUB_WORKSPACE/.github/workflows/set_environment_variables.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}" "${{ matrix.compiler }}" "${{ github.workspace }}"
       shell: bash
 
-    - uses: actions/cache@v5
+    - name: Restore desktop dependencies
+      id: desktop-cache
+      uses: actions/cache/restore@v5
       if: matrix.type == 'static'
       with:
           path: '${{ env.MUMBLE_ENVIRONMENT_DIR }}'
@@ -69,7 +71,9 @@ jobs:
         key: ${{ github.base_ref || github.ref_name }}_${{ matrix.os }}_${{ matrix.type }}.${{ matrix.compiler }}.${{ matrix.arch }}
         save: ${{ github.event_name != 'pull_request' && github.ref_name == 'master' }}
 
-    - uses: ./.github/actions/install-dependencies
+    - name: Install build dependencies
+      uses: ./.github/actions/install-dependencies
+      timeout-minutes: ${{ runner.os == 'Linux' && 12 || 45 }}
       with:
           type: ${{ matrix.type }}
           os: ${{ matrix.os }}
@@ -78,6 +82,7 @@ jobs:
     - name: Install Qt with Multimedia for Linux video
       if: runner.os == 'Linux'
       uses: jurplel/install-qt-action@v4
+      timeout-minutes: 12
       with:
         version: '6.8.3'
         host: ${{ matrix.arch == 'arm64' && 'linux_arm64' || 'linux' }}
@@ -145,6 +150,15 @@ jobs:
         test -f "$prefix/lib/pkgconfig/libavcodec.pc"
         test -f "$prefix/lib/pkgconfig/libavutil.pc"
         test -f "$prefix/lib/pkgconfig/libswscale.pc"
+
+    # Save the verified environment before compilation, tests and packaging.
+    # A later failure should not require another full Qt and FFmpeg build.
+    - name: Save desktop dependencies
+      if: matrix.type == 'static' && steps.desktop-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.MUMBLE_ENVIRONMENT_DIR }}
+        key: ${{ steps.desktop-cache.outputs.cache-primary-key }}
 
     - name: Build
       run: ./.github/workflows/build.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}"

@@ -55,7 +55,7 @@ TitleBar::TitleBar(QMainWindow &window, QMenuBar &menu)
 	setObjectName(QLatin1String("ThemedTitleBar"));
 	refreshIcons();
 	m_logo.setFixedWidth(32);
-	m_logo.setAccessibleName(QLatin1String("Mumble"));
+	m_logo.setAccessibleName(QGuiApplication::applicationDisplayName());
 	m_rowLayout.setContentsMargins(8, 0, 0, 0);
 	m_rowLayout.setSpacing(0);
 	m_rowLayout.addWidget(&m_logo);

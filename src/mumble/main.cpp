@@ -469,7 +469,9 @@ int main(int argc, char **argv) {
 
 	// Initialize application object.
 	MumbleApplication a(argc, argv);
+	// Keep the settings and certificate paths compatible with Mumble.
 	a.setApplicationName(QLatin1String("Mumble"));
+	a.setApplicationDisplayName(QStringLiteral("MumblePlus"));
 	a.setOrganizationName(QLatin1String("Mumble"));
 	a.setOrganizationDomain(QLatin1String("mumble.info"));
 	a.setQuitOnLastWindowClosed(false);
