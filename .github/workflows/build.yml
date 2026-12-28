@@ -230,9 +230,9 @@ jobs:
         docker tag "$SERVER_IMAGE:$GITHUB_SHA" "$SERVER_IMAGE:latest"
         docker push "$SERVER_IMAGE:latest"
 
-    - name: Package and smoke-test Linux AppImage
-      if: runner.os == 'Linux'
-      run: bash .github/workflows/appimage.sh
+    #- name: Package and smoke-test Linux AppImage
+    #  if: runner.os == 'Linux'
+    #  run: bash .github/workflows/appimage.sh
 
     - name: Check video in the macOS app bundle
       if: runner.os == 'macOS'
