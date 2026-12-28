@@ -201,16 +201,21 @@ jobs:
         cp build/mumble-server "$stage/"
         cp .github/workflows/server.Dockerfile "$stage/Dockerfile"
         mkdir -p "$stage/lib" "$stage/plugins/tls"
-        cp "$QT_ROOT_DIR/plugins/tls/libqopensslbackend.so" "$stage/plugins/tls/"
-        # Keep the runner's Qt libraries and plugins together, including their runtime dependencies.
-        for binary in build/mumble-server "$stage/plugins/tls/libqopensslbackend.so"; do
-          ldd "$binary" | awk '/=> \/.*\.so/ {print $3}' | while read -r path; do
-            case "${path##*/}" in
-              libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libresolv.so.*) continue ;;
-            esac
-            cp -L "$path" "$stage/lib/"
-          done
+        tls="$QT_ROOT_DIR/plugins/tls/libqopensslbackend.so"
+        cp "$tls" "$stage/plugins/tls/"
+        # Inspect the original plugin. Its relative RUNPATH would otherwise
+        # resolve dependencies back into the partially populated staging tree.
+        ldd build/mumble-server "$tls" > "$stage/dependencies"
+        if grep -F '=> not found' "$stage/dependencies"; then
+          exit 1
+        fi
+        awk '/=> \/.*\.so/ {print $3}' "$stage/dependencies" | sort -u | while read -r path; do
+          case "${path##*/}" in
+            libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libresolv.so.*) continue ;;
+          esac
+          cp -L "$path" "$stage/lib/"
         done
+        rm "$stage/dependencies"
         docker build -t "$image:$GITHUB_SHA" "$stage"
         docker run --rm "$image:$GITHUB_SHA" --version
         /usr/bin/python3 scripts/check-video-relay.py --container "$image:$GITHUB_SHA"
