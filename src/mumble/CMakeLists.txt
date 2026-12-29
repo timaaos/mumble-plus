@@ -407,6 +407,8 @@ if(video-codec)
 	endforeach()
 	if(WIN32 AND MSVC)
 		target_sources(mumble_client_lib PRIVATE "ScreenAudioWindows.cpp")
+		# Process loopback needs a newer SDK target before the first Windows header.
+		set_source_files_properties("ScreenAudioWindows.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
 		target_link_libraries(mumble_client_lib PRIVATE Mmdevapi)
 	elseif(APPLE)
 		target_sources(mumble_client_lib PRIVATE "ScreenAudioMac.mm")

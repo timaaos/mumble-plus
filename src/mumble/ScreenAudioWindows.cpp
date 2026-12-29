@@ -6,6 +6,8 @@
 // The rest of the client targets an older Windows SDK API surface.
 #undef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
+#undef NTDDI_VERSION
+#define NTDDI_VERSION NTDDI_WIN10_FE
 #include <sdkddkver.h>
 #include "ScreenAudioCapture.h"
 
