@@ -117,7 +117,17 @@ jobs:
         ffmpeg -hide_banner -encoders 2>/dev/null | grep -w libvpx
         test -d "$QT_ROOT_DIR/lib/cmake/Qt6MultimediaWidgets"
 
+    - name: Restore completed Windows packages from a failed build
+      if: runner.os == 'Windows' && steps.desktop-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ runner.temp }}/video-archives
+        key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.MUMBLE_ENVIRONMENT_VERSION }}-partial-
+
     - name: Install video dependencies into the desktop build environment
+      id: video-deps
       if: matrix.type == 'static'
       shell: bash
       run: |
@@ -139,7 +149,15 @@ jobs:
             triplet="$MUMBLE_VCPKG_TRIPLET.cmake"
             cp "$source_dir/triplets/$triplet" "$overlay/$triplet"
             printf '\nset(VCPKG_BUILD_TYPE release)\n' >> "$overlay/$triplet"
-            native_options=(--host-triplet "$MUMBLE_VCPKG_TRIPLET" "--overlay-triplets=$(cygpath -m "$overlay")")
+            # Qt Quick Controls generates .moc paths beyond MAX_PATH under RUNNER_TEMP.
+            drive=$(cygpath -m "$RUNNER_TEMP")
+            mkdir -p "$RUNNER_TEMP/video-archives"
+            export VCPKG_DEFAULT_BINARY_CACHE="$(cygpath -w "$RUNNER_TEMP/video-archives")"
+            native_options=(
+              --host-triplet "$MUMBLE_VCPKG_TRIPLET"
+              "--overlay-triplets=$(cygpath -m "$overlay")"
+              "--x-buildtrees-root=${drive%%/*}/b"
+            )
           else
             "$source_dir/bootstrap-vcpkg.sh" -disableMetrics
           fi
@@ -159,6 +177,14 @@ jobs:
         test -f "$prefix/lib/pkgconfig/libavcodec.pc"
         test -f "$prefix/lib/pkgconfig/libavutil.pc"
         test -f "$prefix/lib/pkgconfig/libswscale.pc"
+
+    # Never restore a partially installed tree as a complete desktop environment.
+    - name: Save completed vcpkg archives if Windows dependencies fail
+      if: failure() && runner.os == 'Windows' && steps.video-deps.outcome == 'failure'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ runner.temp }}/video-archives
+        key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
 
     # Save the verified environment before compilation, tests and packaging.
     # A later failure should not require another full Qt and FFmpeg build.
