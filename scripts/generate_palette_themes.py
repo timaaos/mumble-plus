@@ -82,6 +82,8 @@ def main():
     generated = {}
     resources = ['<!DOCTYPE RCC>', '<RCC version="1.0">']
     for family, styles in palettes.items():
+        # Keep Ninja input paths ASCII on Windows, preserving Qt resource and display names.
+        folder = {"Rosé Pine": "Rose Pine"}.get(family, family)
         resources.append(f'  <qresource prefix="/themes/{escape(family)}">')
         config = ["[theme]", f"name={family}", "styles=" + ",".join(styles)]
         for name, colors in styles.items():
@@ -92,9 +94,9 @@ def main():
             for prefix in ("", "OSX "):
                 source = (defaults / f"{prefix}{base}.qss").read_text(encoding="utf-8")
                 filename = f"{prefix}{name}.qss"
-                generated[directory / family / filename] = recolor(source, colors, light)
-                resources.append(f'    <file alias="{escape(filename)}">Palettes/{escape(family)}/{escape(filename)}</file>')
-            generated[directory / family / f"{name}.svg"] = re.sub(
+                generated[directory / folder / filename] = recolor(source, colors, light)
+                resources.append(f'    <file alias="{escape(filename)}">Palettes/{escape(folder)}/{escape(filename)}</file>')
+            generated[directory / folder / f"{name}.svg"] = re.sub(
                 r"@([a-z_]+)@", lambda match: colors[match.group(1)], preview)
             config.extend([f"[{name}]", f"name={name}", f"qss={name}.qss", f"qss_MAC=OSX {name}.qss", f"preview={name}.svg"])
             icon = colors["accent"]
@@ -104,9 +106,9 @@ def main():
                            f"muted={alert}", f"alert={alert}",
                            "whisper=" + ("#8b3bad" if light else "#d295ff"),
                            "shout=" + ("#966300" if light else "#ffcb6b")])
-            resources.append(f'    <file alias="{escape(name)}.svg">Palettes/{escape(family)}/{escape(name)}.svg</file>')
-        generated[directory / family / "theme.ini"] = "\n".join(config) + "\n"
-        resources.append(f'    <file alias="theme.ini">Palettes/{escape(family)}/theme.ini</file>')
+            resources.append(f'    <file alias="{escape(name)}.svg">Palettes/{escape(folder)}/{escape(name)}.svg</file>')
+        generated[directory / folder / "theme.ini"] = "\n".join(config) + "\n"
+        resources.append(f'    <file alias="theme.ini">Palettes/{escape(folder)}/theme.ini</file>')
         resources.append("  </qresource>")
     resources.append('  <qresource prefix="/themes/Default">')
     for name, colors in {
@@ -122,6 +124,8 @@ def main():
     generated[directory.parent / "PaletteThemes.qrc"] = "\n".join(resources) + "\n"
     outdated = []
     for path, content in generated.items():
+        if not str(path.relative_to(directory.parent)).isascii():
+            raise ValueError(f"Use an ASCII filename for the bundled theme resource: {path}")
         if args.check:
             if not path.exists() or path.read_text(encoding="utf-8") != content:
                 outdated.append(str(path))

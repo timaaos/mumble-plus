@@ -73,16 +73,16 @@
     <file alias="theme.ini">Palettes/One Dark/theme.ini</file>
   </qresource>
   <qresource prefix="/themes/Rosé Pine">
-    <file alias="Main.qss">Palettes/Rosé Pine/Main.qss</file>
-    <file alias="OSX Main.qss">Palettes/Rosé Pine/OSX Main.qss</file>
-    <file alias="Main.svg">Palettes/Rosé Pine/Main.svg</file>
-    <file alias="Moon.qss">Palettes/Rosé Pine/Moon.qss</file>
-    <file alias="OSX Moon.qss">Palettes/Rosé Pine/OSX Moon.qss</file>
-    <file alias="Moon.svg">Palettes/Rosé Pine/Moon.svg</file>
-    <file alias="Dawn.qss">Palettes/Rosé Pine/Dawn.qss</file>
-    <file alias="OSX Dawn.qss">Palettes/Rosé Pine/OSX Dawn.qss</file>
-    <file alias="Dawn.svg">Palettes/Rosé Pine/Dawn.svg</file>
-    <file alias="theme.ini">Palettes/Rosé Pine/theme.ini</file>
+    <file alias="Main.qss">Palettes/Rose Pine/Main.qss</file>
+    <file alias="OSX Main.qss">Palettes/Rose Pine/OSX Main.qss</file>
+    <file alias="Main.svg">Palettes/Rose Pine/Main.svg</file>
+    <file alias="Moon.qss">Palettes/Rose Pine/Moon.qss</file>
+    <file alias="OSX Moon.qss">Palettes/Rose Pine/OSX Moon.qss</file>
+    <file alias="Moon.svg">Palettes/Rose Pine/Moon.svg</file>
+    <file alias="Dawn.qss">Palettes/Rose Pine/Dawn.qss</file>
+    <file alias="OSX Dawn.qss">Palettes/Rose Pine/OSX Dawn.qss</file>
+    <file alias="Dawn.svg">Palettes/Rose Pine/Dawn.svg</file>
+    <file alias="theme.ini">Palettes/Rose Pine/theme.ini</file>
   </qresource>
   <qresource prefix="/themes/Solarized">
     <file alias="Dark.qss">Palettes/Solarized/Dark.qss</file>
