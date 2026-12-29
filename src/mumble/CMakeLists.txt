@@ -392,8 +392,7 @@ if(video-codec)
 	if(NOT video)
 		message(FATAL_ERROR "video-codec requires video")
 	endif()
-	find_package(PkgConfig REQUIRED)
-	pkg_check_modules(VideoFFmpeg REQUIRED IMPORTED_TARGET GLOBAL libavcodec libavutil libswscale)
+	include(VideoFFmpeg)
 	target_sources(mumble_client_lib PRIVATE "VideoEncoder.cpp" "VideoEncoder.h" "ScreenAudio.cpp" "ScreenAudio.h"
 		"ScreenAudioCodec.h" "ScreenAudioCapture.cpp" "ScreenAudioCapture.h")
 	# Qt exposes a native capture ID only in its version-matched header.

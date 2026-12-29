@@ -166,6 +166,11 @@ jobs:
         fi
         if [[ "$RUNNER_OS" == Windows ]]; then
           prefix=$(cygpath -m "$prefix")
+          if [[ ! -f "$prefix/lib/vpx.lib" ]]; then
+            echo "::error::Missing $prefix/lib/vpx.lib for static FFmpeg"
+            find "$prefix/lib" -iname '*vpx*'
+            exit 1
+          fi
           echo "PKG_CONFIG=$prefix/tools/pkgconf/pkgconf.exe" >> "$GITHUB_ENV"
         else
           echo "PKG_CONFIG=$prefix/tools/pkgconf/pkgconf" >> "$GITHUB_ENV"

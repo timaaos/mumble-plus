@@ -21,10 +21,7 @@ target_link_libraries(TestVideoPreview PRIVATE Qt6::Multimedia Qt6::Widgets Qt6:
 add_test(NAME TestVideoPreview COMMAND $<TARGET_FILE:TestVideoPreview>)
 
 if(video-codec)
-	if(NOT TARGET PkgConfig::VideoFFmpeg)
-		find_package(PkgConfig REQUIRED)
-		pkg_check_modules(VideoFFmpeg REQUIRED IMPORTED_TARGET libavcodec libavutil libswscale)
-	endif()
+	include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/VideoFFmpeg.cmake")
 	target_sources(TestVideoPreview PRIVATE ../../mumble/VideoEncoder.cpp)
 	target_compile_definitions(TestVideoPreview PRIVATE USE_VIDEO_CODEC VIDEO_TEST_TOOLS)
 	target_link_libraries(TestVideoPreview PRIVATE PkgConfig::VideoFFmpeg)
