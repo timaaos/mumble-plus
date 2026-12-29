@@ -82,9 +82,10 @@ def main():
     generated = {}
     resources = ['<!DOCTYPE RCC>', '<RCC version="1.0">']
     for family, styles in palettes.items():
-        # Keep Ninja input paths ASCII on Windows, preserving Qt resource and display names.
+        # Ninja reads file paths and rcc emits resource paths in C++ comments.
+        # Keep both ASCII on Windows. The display name comes from theme.ini.
         folder = {"Rosé Pine": "Rose Pine"}.get(family, family)
-        resources.append(f'  <qresource prefix="/themes/{escape(family)}">')
+        resources.append(f'  <qresource prefix="/themes/{escape(folder)}">')
         config = ["[theme]", f"name={family}", "styles=" + ",".join(styles)]
         for name, colors in styles.items():
             if set(colors) != tokens or not all(re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in colors.values()):
@@ -121,6 +122,9 @@ def main():
             r"@([a-z_]+)@", lambda match: colors[match.group(1)], preview)
         resources.append(f'    <file alias="{name}.preview.svg">Palettes/Classic/{name}.svg</file>')
     resources.extend(["  </qresource>", "</RCC>"])
+    for line in resources:
+        if not line.isascii():
+            raise ValueError(f"Use ASCII paths and aliases in PaletteThemes.qrc: {line}")
     generated[directory.parent / "PaletteThemes.qrc"] = "\n".join(resources) + "\n"
     outdated = []
     for path, content in generated.items():

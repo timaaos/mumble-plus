@@ -72,7 +72,7 @@
     <file alias="Dark.svg">Palettes/One Dark/Dark.svg</file>
     <file alias="theme.ini">Palettes/One Dark/theme.ini</file>
   </qresource>
-  <qresource prefix="/themes/Rosé Pine">
+  <qresource prefix="/themes/Rose Pine">
     <file alias="Main.qss">Palettes/Rose Pine/Main.qss</file>
     <file alias="OSX Main.qss">Palettes/Rose Pine/OSX Main.qss</file>
     <file alias="Main.svg">Palettes/Rose Pine/Main.svg</file>
