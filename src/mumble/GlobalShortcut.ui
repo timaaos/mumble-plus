@@ -110,7 +110,7 @@
       <item>
        <layout class="QVBoxLayout" name="verticalLayout_2">
         <item>
-         <widget class="QCheckBox" name="qcbEnableGlobalShortcuts">
+         <widget class="SettingsSwitch" name="qcbEnableGlobalShortcuts">
           <property name="text">
            <string>Enable Global Shortcuts</string>
           </property>
@@ -240,7 +240,7 @@
         </property>
         <layout class="QVBoxLayout" name="verticalLayout_5">
          <item>
-          <widget class="QCheckBox" name="qcbEnableUIAccess">
+          <widget class="SettingsSwitch" name="qcbEnableUIAccess">
            <property name="whatsThis">
             <string>&lt;b&gt;Enable shortcuts in privileged applications&lt;/b&gt;.&lt;br /&gt;Also known as &quot;UIAccess&quot;. This allows Mumble to receive global shortcut events from programs running at high privilege levels, such as an Admin Command Prompt or older games that run with admin privileges.
 &lt;br /&gt;&lt;br /&gt;
@@ -252,7 +252,7 @@ Without this option enabled, using Mumble's global shortcuts in privileged appli
           </widget>
          </item>
          <item>
-          <widget class="QCheckBox" name="qcbEnableGKey">
+          <widget class="SettingsSwitch" name="qcbEnableGKey">
            <property name="whatsThis">
             <string>&lt;b&gt;Enable GKey&lt;/b&gt;.&lt;br /&gt;This setting enables support for the GKey shortcut engine, for &quot;G&quot;-keys found on Logitech keyboards.</string>
            </property>
@@ -262,7 +262,7 @@ Without this option enabled, using Mumble's global shortcuts in privileged appli
           </widget>
          </item>
          <item>
-          <widget class="QCheckBox" name="qcbEnableXboxInput">
+          <widget class="SettingsSwitch" name="qcbEnableXboxInput">
            <property name="whatsThis">
             <string>&lt;b&gt;Enable XInput&lt;/b&gt;&lt;br /&gt;This setting enables support for the XInput shortcut engine, for Xbox compatible controllers.</string>
            </property>
@@ -280,6 +280,11 @@ Without this option enabled, using Mumble's global shortcuts in privileged appli
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SettingsSwitch</class>
+   <extends>QCheckBox</extends>
+   <header>SettingsSwitch.h</header>
+  </customwidget>
   <customwidget>
    <class>MultiColumnTreeWidget</class>
    <extends>QTreeWidget</extends>

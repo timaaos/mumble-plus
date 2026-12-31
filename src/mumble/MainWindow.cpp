@@ -3,12 +3,15 @@
 // that can be found in the LICENSE file at the root of the
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
-#include "LocalProfiles.h"
-#include "ProfileArchive.h"
-#include "PanelStyle.h"
-#include "ChatImages.h"
-#include <QUuid>
 #include "MainWindow.h"
+#include "ChatImages.h"
+#include "LocalProfiles.h"
+#include "MenuMotion.h"
+#include "PanelStyle.h"
+#include "ProfileArchive.h"
+#include "WidgetMotion.h"
+#include <QUuid>
+#include <QVariantAnimation>
 
 #include "ACL.h"
 #include "ACLEditor.h"
@@ -88,17 +91,19 @@
 #	include "AppNap.h"
 #endif
 
+#include "OutlineIcon.h"
+#include "ProfileDialog.h"
+#include "ProfileCard.h"
 #include <QAccessible>
+#include <QDialogButtonBox>
+#include <QLineEdit>
+#include <QPointer>
+#include <QPushButton>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrlQuery>
 #include <QtGui/QClipboard>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QImageReader>
-#include <QPointer>
-#include <QDialogButtonBox>
-#include "ProfileDialog.h"
-#include <QLineEdit>
-#include <QPushButton>
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtWidgets/QFileDialog>
@@ -198,6 +203,8 @@ MainWindow::MainWindow(QWidget *p)
 	qaEmpty->setEnabled(false);
 
 	createActions();
+	new WidgetMotion::Buttons(this);
+	new MenuMotion::Installer(this);
 	setupUi(this);
 	setupGui();
 	connect(qmUser, SIGNAL(aboutToShow()), this, SLOT(qmUser_aboutToShow()));
@@ -513,8 +520,14 @@ void MainWindow::setupGui() {
 #	endif
 
 	qtvUsers->setAttribute(Qt::WA_MacShowFocusRect, false);
+	qtvUsers->setAnimated(style()->styleHint(QStyle::SH_Widget_Animate));
+	qtvUsers->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+	new WidgetMotion::ControlFeedback(qtvUsers->viewport(), qtvUsers);
+	new WidgetMotion::WheelScroll(qtvUsers);
+	new WidgetMotion::WheelScroll(qteLog);
 	qteChat->setAttribute(Qt::WA_MacShowFocusRect, false);
 	qteChat->setFrameShape(QFrame::NoFrame);
+	new WidgetMotion::FocusLine(qteChat);
 	qteLog->setFrameStyle(QFrame::NoFrame);
 #endif
 
@@ -542,6 +555,7 @@ void MainWindow::setupGui() {
 	m_contentTabs->setStyleSheet(QStringLiteral("QTabBar::tab { border: none; }"));
 	m_contentTabs->addTab(tr("Chat"));
 	m_contentTabs->addTab(tr("Video"));
+	new WidgetMotion::TabIndicator(m_contentTabs);
 	m_contentTabs->setTabVisible(1, false);
 	m_contentTabs->hide();
 	auto *placeholderText = new QLabel(tr("No active streams"), content);
@@ -568,6 +582,8 @@ void MainWindow::setupGui() {
 		}
 	});
 	connect(m_videoPreview.get(), &VideoPreview::previewVisible, this, [this](bool visible) {
+		if (!m_serverVideo)
+			return;
 		const bool placeholder = m_compact && !m_divider->folded() && m_contentTabs->currentIndex() == 1 && !visible;
 		m_videoHint->setVisible(m_serverVideo && placeholder);
 		m_videoSplitter->setVisible(!placeholder && !(m_compact && m_divider->folded()));
@@ -654,6 +670,7 @@ void MainWindow::setupGui() {
 		videoMenu->menuAction()->setVisible(false);
 		m_contentTabs->setTabVisible(1, false);
 		m_contentTabs->setCurrentIndex(0);
+		updateCompactLayout();
 		pmModel->clearVideoStream();
 		for (auto *action : m_videoStreamsMenu->actions())
 			action->setChecked(false);
@@ -742,6 +759,24 @@ void MainWindow::setupGui() {
 	connect(pmModel, &UserModel::userAdded, this, scheduleRoster);
 	connect(pmModel, &UserModel::userRemoved, this, scheduleRoster);
 	connect(pmModel, &UserModel::userMoved, this, scheduleRoster);
+	connect(pmModel, &UserModel::userMoved, this, [this](unsigned int session) {
+		auto *user = ClientUser::get(session);
+		if (!user || !qtvUsers->isAnimated() || !qtvUsers->isVisible() || !Global::get().uiSession)
+			return;
+		if (auto *previous = user->findChild< QVariantAnimation * >(QStringLiteral("channelMove")))
+			delete previous;
+		auto *motion = new QVariantAnimation(user);
+		motion->setObjectName(QStringLiteral("channelMove"));
+		motion->setDuration(185);
+		motion->setEasingCurve(QEasingCurve::OutCubic);
+		motion->setStartValue(0.);
+		motion->setEndValue(1.);
+		connect(motion, &QVariantAnimation::valueChanged, qtvUsers, [this, user](const QVariant &progress) {
+			user->setProperty("moveProgress", progress.toReal() >= 1. ? QVariant() : progress);
+			qtvUsers->update(pmModel->index(user));
+		});
+		motion->start(QAbstractAnimation::DeleteWhenStopped);
+	});
 	connect(pmModel, &UserModel::avatarChanged, this, updateTile);
 	connect(pmModel, &UserModel::dataChanged, this, [this, scheduleRoster, updateTile](const QModelIndex &row) {
 		auto *user = pmModel->getUser(row);
@@ -1261,8 +1296,8 @@ bool MainWindow::handleSpecialContextMenu(const QUrl &url, const QPoint &pos_, b
 		}
 		if (ok && cuContextUser) {
 			if (focus) {
-				qtvUsers->setCurrentIndex(pmModel->index(cuContextUser.data()));
-				qteChat->setFocus();
+				ProfileCard::display(qteLog->viewport(), pmModel->index(cuContextUser.data()), cuContextUser.data(),
+									 pos_, true);
 			} else {
 				qpContextPosition = QPoint();
 				qmUser->exec(pos_, nullptr);
@@ -2483,16 +2518,13 @@ void MainWindow::on_qaUserTextMessage_triggered() {
 }
 
 void MainWindow::openTextMessageDialog(ClientUser *p) {
-	unsigned int session = p->uiSession;
+	QPointer<ClientUser> recipient(p);
 
 	::TextMessage *texm = new ::TextMessage(this, tr("Sending message to %1").arg(p->qsName));
 	int res             = texm->exec();
 
-	// Try to get find the user using the session id.
-	// This will return nullptr if the user disconnected while typing the message.
-	p = ClientUser::get(session);
-
-	if (p && (res == QDialog::Accepted)) {
+	// Never send to a recycled session after a disconnect.
+	if (recipient && ClientUser::get(recipient->uiSession) == recipient.data() && res == QDialog::Accepted) {
 		QString msg = texm->message();
 
 		if (!msg.isEmpty()) {
@@ -2631,7 +2663,7 @@ void MainWindow::sendChatbarMessage(QString qsMessage) {
 
 		Global::get().sh->sendChannelTextMessage(c->iId, qsMessage, false);
 		Global::get().l->log(Log::TextMessage, tr("To %1: %2").arg(Log::formatChannel(c), qsMessage),
-							 tr("Message to channel %1").arg(c->qsName), true);
+							 tr("Message to channel %1").arg(c->qsName), true, {}, false, 0, c->iId);
 	} else {
 		// User message
 		Global::get().sh->sendUserTextMessage(p->uiSession, qsMessage);
@@ -2729,6 +2761,12 @@ void MainWindow::qmChannel_aboutToShow() {
 	qmChannel->addSeparator();
 	qmChannel->addAction(qaChannelCopyURL);
 	qmChannel->addAction(qaChannelSendMessage);
+
+	if (c && !c->cParent && Global::get().uiSession) {
+		qmChannel->addSeparator();
+		auto *leave = qmChannel->addAction(qaServerDisconnect->icon(), tr("Leave server"));
+		connect(leave, &QAction::triggered, qaServerDisconnect, &QAction::trigger);
+	}
 
 	// hiding the root is nonsense
 	if (c && c->cParent) {
@@ -2980,7 +3018,7 @@ void MainWindow::on_qaChannelSendMessage_triggered() {
 								 tr("Message to tree %1").arg(c->qsName), true);
 		else
 			Global::get().l->log(Log::TextMessage, tr("To %1: %2").arg(Log::formatChannel(c), texm->message()),
-								 tr("Message to channel %1").arg(c->qsName), true);
+								 tr("Message to channel %1").arg(c->qsName), true, {}, false, 0, c->iId);
 	}
 	delete texm;
 }
@@ -3116,14 +3154,15 @@ void MainWindow::updateCompactLayout() {
 		const QSignalBlocker blocker(m_contentTabs);
 		m_contentTabs->setCurrentIndex(m_serverVideo && (!m_videoPreview->isHidden() || m_videoPreview->isSharing()) ? 1 : 0);
 	}
-	const bool folded = compact && m_divider->folded();
+	const bool showTabs = compact && m_serverVideo;
+	const bool folded   = showTabs && m_divider->folded();
 	if (m_contentTabs->property("folded").toBool() != folded) {
 		m_contentTabs->setProperty("folded", folded);
 		m_contentTabs->setStyleSheet(folded ? QStringLiteral("QTabBar::tab, QTabBar::tab:selected { background: palette(base); color: palette(text); border: none; } QTabBar::tab:hover { background: palette(button); }")
 			: QStringLiteral("QTabBar::tab { border: none; }"));
 	}
 	const bool video  = m_serverVideo && compact && !folded && m_contentTabs->currentIndex() == 1;
-	m_contentTabs->setVisible(compact);
+	m_contentTabs->setVisible(showTabs);
 	m_videoSplitter->setCollapsible(0, !compact);
 	m_videoPreview->setPanelSuspended(compact && !video);
 	m_videoPreview->setGridFolded(!compact && m_desktopVideoFolded);
@@ -3147,7 +3186,7 @@ void MainWindow::updateCompactLayout() {
 	qteLog->setVisible(!video && !folded);
 	qteChat->setVisible(!video && !folded);
 	m_videoSplitter->setVisible(!folded && !placeholder);
-	m_divider->applyHeight(compact, video && !placeholder ? m_videoPreview->minimumHeight() : 110);
+	m_divider->applyHeight(showTabs, video && !placeholder ? m_videoPreview->minimumHeight() : 110);
 #endif
 	m_sidebar->setMaximumWidth(sidebar && !compact ? 380 : QWIDGETSIZE_MAX);
 	if (sidebar) {
@@ -3768,7 +3807,7 @@ void MainWindow::on_gsSendTextMessage_triggered(bool down, QVariant scdata) {
 	Channel *c = ClientUser::get(Global::get().uiSession)->cChannel;
 	Global::get().sh->sendChannelTextMessage(c->iId, qsText, false);
 	Global::get().l->log(Log::TextMessage, tr("To %1: %2").arg(Log::formatChannel(c), qsText),
-						 tr("Message to channel %1").arg(c->qsName), true);
+						 tr("Message to channel %1").arg(c->qsName), true, {}, false, 0, c->iId);
 }
 
 void MainWindow::on_gsSendClipboardTextMessage_triggered(bool down, QVariant) {
@@ -4727,10 +4766,14 @@ void MainWindow::showProfileMenu(ChannelSidebar *bar) {
 	QMenu menu(this);
 	menu.setObjectName(QStringLiteral("profileSwitcher"));
 	menu.setMinimumWidth(qMin(300, bar->width()));
-	auto *edit = menu.addAction(tr("Edit profile…"));
-	auto *backup = menu.addAction(tr("Export profile…"));
-	backup->setEnabled(!profiles.current().name.isEmpty() && CertWizard::validateCert(profiles.current().certificate));
-	menu.addSeparator();
+	auto *current =
+		menu.addAction(localAvatar(profiles.current()), QString(profiles.current().name).replace("&", "&&"));
+	current->setText(current->text() + QLatin1Char('\t') + tr("Edit profile…"));
+	if (profiles.entries.size() > 1)
+		menu.addSeparator();
+	auto activeFont = menu.font();
+	activeFont.setBold(true);
+	current->setFont(activeFont);
 	for (int i = 0; i < profiles.entries.size(); ++i) {
 		if (i == profiles.active)
 			continue;
@@ -4738,20 +4781,22 @@ void MainWindow::showProfileMenu(ChannelSidebar *bar) {
 		auto *action      = menu.addAction(localAvatar(other), QString(other.name).replace("&", "&&"));
 		action->setData(i);
 	}
-	auto *create = menu.addAction(tr("Create profile…"));
-	auto *restore = menu.addAction(tr("Import profile…"));
-	auto rect    = bar->profileRect();
-	QPoint pos   = bar->profileAtTop()
-					   ? rect.bottomLeft()
-					   : rect.topLeft() - QPoint(0, menu.sizeHint().height() + ChannelSidebar::ProfileClearance);
-	auto *choice = menu.exec(pos);
+	menu.addSeparator();
+	auto *create  = menu.addAction(outlineIcon("M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20a7 6 0 0 1 14 0M19 8v6m-3-3h6",
+											   palette().highlight().color()),
+								   tr("Create profile…"));
+	auto *restore = menu.addAction(outlineIcon("M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5", palette().highlight().color()),
+								   tr("Import profile…"));
+	auto rect     = bar->profileRect();
+	QPoint pos    = bar->profileAtTop()
+						? rect.bottomLeft()
+						: rect.topLeft() - QPoint(0, menu.sizeHint().height() + ChannelSidebar::ProfileClearance);
+	auto *choice  = menu.exec(pos);
 	if (!choice)
 		return;
-	if (choice == backup) {
-		CertWizard::exportProfile(this, profiles.current());
-	} else if (choice == restore) {
+	if (choice == restore) {
 		importProfile();
-	} else if (choice == edit || choice == create) {
+	} else if (choice == current || choice == create) {
 		editProfile(choice == create);
 	} else if (choice->data().isValid()) {
 		profiles.active = choice->data().toInt();
@@ -4821,6 +4866,11 @@ void MainWindow::publishProfile() {
 	if (!profiles.configured || user->qsName.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0)
 		return;
 	const auto &p = profiles.current();
+	if (server->profileBanners && user->property("profileBanner").toByteArray() != p.banner) {
+		MumbleProto::UserState state;
+		state.set_profile_banner(p.banner.toStdString());
+		server->sendMessage(state);
+	}
 	const QString bio =
 		Global::get().bAllowHTML ? p.bio.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>")) : p.bio;
 	if (bio.isEmpty() ? !user->qbaCommentHash.isEmpty() || !user->qsComment.isEmpty()
@@ -4903,6 +4953,7 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 		dialog.setWindowTitle(tr("Create profile"));
 	}
 	dialog.setDescription(draft.bio, false);
+	dialog.setBanner(draft.banner);
 	if (!firstRun && !draft.certificate.first.isEmpty()) {
 		const auto &cert = draft.certificate.first.first();
 		// Match Murmur's user hash, including lowercase hexadecimal encoding.
@@ -4910,7 +4961,7 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 								  cert.expiryDate().toLocalTime().date());
 	}
 	auto *removeAvatar = dialog.removeAvatar;
-	removeAvatar->setVisible(!draft.avatar.isEmpty());
+	removeAvatar->setEnabled(!draft.avatar.isEmpty());
 	if (firstRun) {
 		connect(dialog.importBackup, &QPushButton::clicked, &dialog, [&]() {
 			LocalProfile backup;
@@ -4921,16 +4972,17 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 			dialog.setUsername(draft.name);
 			dialog.setAvatar(localAvatar(draft));
 			dialog.setDescription(draft.bio, false);
-			removeAvatar->setVisible(!draft.avatar.isEmpty());
+			dialog.setBanner(draft.banner);
+			removeAvatar->setEnabled(!draft.avatar.isEmpty());
 			dialog.setImportMode({}, false);
 		});
 	}
-	connect(removeAvatar, &QPushButton::clicked, &dialog, [&]() {
+	connect(removeAvatar, &QAction::triggered, &dialog, [&]() {
 		draft.avatar.clear();
 		dialog.setAvatar(localAvatar(draft));
-		removeAvatar->hide();
+		removeAvatar->setEnabled(false);
 	});
-	connect(dialog.changeAvatar, &QPushButton::clicked, &dialog, [&]() {
+	connect(dialog.changeAvatar, &QAction::triggered, &dialog, [&]() {
 		const auto path =
 			QFileDialog::getOpenFileName(&dialog, tr("Choose avatar"), getImagePath(), tr("Avatars (*.png *.gif)"));
 		if (path.isEmpty())
@@ -4941,7 +4993,7 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 			return;
 		draft.avatar = data;
 		dialog.setAvatar(localAvatar(draft));
-		removeAvatar->show();
+		removeAvatar->setEnabled(true);
 	});
 	if (!create && !imported && profiles.entries.size() > 1) {
 		auto *remove = dialog.deleteProfile;
@@ -4956,7 +5008,20 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 				dialog.done(ProfileDialog::Deleted);
 		});
 	}
-	const int result = dialog.exec();
+	if (!firstRun && !create && !imported) {
+		dialog.exportProfile->show();
+		const bool validCertificate = CertWizard::validateCert(draft.certificate);
+		dialog.exportProfile->setProperty("hasCertificate",validCertificate);
+		dialog.exportProfile->setEnabled(!draft.name.isEmpty() && validCertificate);
+		connect(dialog.exportProfile, &QPushButton::clicked, &dialog, [&]() {
+			auto backup   = draft;
+			backup.banner = dialog.banner;
+			backup.name   = dialog.username();
+			backup.bio    = dialog.comment();
+			CertWizard::exportProfile(&dialog, backup);
+		});
+	}
+	const int result = firstRun || !isVisible() ? dialog.exec() : dialog.execPanel(this);
 	if (result == ProfileDialog::Deleted && !create && profiles.entries.size() > 1) {
 		profiles.entries.removeAt(profiles.active);
 		profiles.active = 0;
@@ -4967,6 +5032,7 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 		return;
 	draft.name = dialog.username();
 	draft.bio  = dialog.comment();
+	draft.banner = dialog.banner;
 	if (firstRun) {
 		if (!CertWizard::validateCert(draft.certificate))
 			draft.certificate = CertWizard::generateNewCert();
@@ -5035,9 +5101,17 @@ void MainWindow::openAudioStatsDialog() {
 }
 
 void MainWindow::openConfigDialog() {
-	ConfigDialog *dlg = new ConfigDialog(this);
-
+	if (Global::get().inConfigUI)
+		return;
 	Global::get().inConfigUI = true;
+	WidgetMotion::Shade shade(this);
+	shade.setObjectName(QStringLiteral("settingsShade"));
+	ConfigDialog *dlg = new ConfigDialog(&shade);
+	connect(dlg, &ConfigDialog::editProfileRequested, this, [this]() { editProfile(); });
+#ifdef USE_VIDEO_CODEC
+	if (m_videoPreview && m_serverVideo)
+		dlg->sharingActions = { m_videoPreview->cameraAction(), m_videoPreview->screenAction() };
+#endif
 
 	QObject::connect(dlg, &ConfigDialog::settingsAccepted, Global::get().talkingUI, &TalkingUI::on_settingsChanged);
 	QObject::connect(dlg, &ConfigDialog::settingsAccepted, []() {
@@ -5046,7 +5120,7 @@ void MainWindow::openConfigDialog() {
 		}
 	});
 
-	if (dlg->exec() == QDialog::Accepted) {
+	if (dlg->execPanel() == QDialog::Accepted) {
 		// Recreate the browser with the new proxy and discovery preferences.
 		if (m_browser) {
 			delete m_browser;

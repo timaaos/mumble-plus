@@ -6,12 +6,16 @@
 #include "SkinColors.h"
 #include "ThemeGallery.h"
 #include "ThemeInfo.h"
+#include "ThemePalette.h"
+#include <QPushButton>
+#include <QScopeGuard>
 
 #include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QLineEdit>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QSvgRenderer>
 #include <QTreeWidget>
 #include <QtTest>
@@ -29,7 +33,28 @@ static double contrast(QColor a, QColor b) {
 class TestBundledThemes : public QObject {
 	Q_OBJECT
 private slots:
-	void horizontalGallery() {
+	void locallyStyledControlsFollowPalette() {
+		const auto original = qApp->palette();
+		const auto restore = qScopeGuard([&] { ThemePalette::install(original); });
+		QWidget sidebar;
+		sidebar.setStyleSheet(QStringLiteral("background:palette(base);"));
+		QPushButton add;
+		add.setStyleSheet(QStringLiteral("background:palette(highlight);border:none;"));
+		sidebar.show();
+		add.show();
+		for (const bool monokai : { false, true, false }) {
+			QPalette palette = original;
+			const QColor base(monokai ? 0x272822 : 0x1b1c2b);
+			const QColor accent(monokai ? 0xf92672 : 0xc6a0f6);
+			palette.setColor(QPalette::Base, base);
+			palette.setColor(QPalette::Highlight, accent);
+			ThemePalette::install(palette);
+			QCOMPARE(sidebar.grab().toImage().pixelColor(5, 5), base);
+			QCOMPARE(add.grab().toImage().pixelColor(5, 5), accent);
+		}
+	}
+
+	void responsiveGallery() {
 		ThemeGallery gallery;
 		gallery.resize(460, gallery.height());
 		for (int i = 0; i < 13; ++i) {
@@ -37,12 +62,24 @@ private slots:
 		}
 		gallery.show();
 		QCoreApplication::processEvents();
-		QVERIFY(!gallery.isWrapping());
-		QVERIFY(gallery.horizontalScrollBar()->maximum() > 0);
-		QCOMPARE(gallery.verticalScrollBar()->maximum(), 0);
+		QVERIFY(gallery.isWrapping());
+		QCOMPARE(gallery.horizontalScrollBar()->maximum(), 0);
+		QVERIFY(gallery.verticalScrollBar()->maximum() > 0);
 		gallery.setCurrentRow(12);
 		gallery.scrollToItem(gallery.currentItem());
 		QVERIFY(gallery.viewport()->rect().intersects(gallery.visualItemRect(gallery.currentItem())));
+		const auto *selected = gallery.currentItem();
+		QVERIFY(gallery.filter(QStringLiteral("  tHeMe 5 ")));
+		QVERIFY(!gallery.item(5)->isHidden());
+		QVERIFY(selected->isHidden());
+		QVERIFY(!gallery.filter(QStringLiteral("missing")));
+		QVERIFY(gallery.filter(QString()));
+		QCOMPARE(gallery.currentItem(), selected);
+		QVERIFY(!selected->isHidden());
+		gallery.resize(280, gallery.height());
+		QCoreApplication::processEvents();
+		QCOMPARE(gallery.horizontalScrollBar()->maximum(), 0);
+		QVERIFY(gallery.visualItemRect(gallery.item(1)).top() > gallery.visualItemRect(gallery.item(0)).top());
 	}
 
 	void packagedStyles_data() {

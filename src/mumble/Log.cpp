@@ -14,6 +14,7 @@
 #include "AudioOutputToken.h"
 #include "Channel.h"
 #include "MainWindow.h"
+#include "UserModel.h"
 #include "NetworkConfig.h"
 #include "RichTextEditor.h"
 #include "Screen.h"
@@ -192,7 +193,7 @@ void LogConfig::updateSelectAllButtons() {
 			allSoundChecked = false;
 		}
 
-		if (!allConsoleChecked && !allNotificationChecked && !allHighlightChecked && !allSoundChecked) {
+		if (!allConsoleChecked && !allNotificationChecked && !allHighlightChecked && !allSoundChecked && !allLimitChecked) {
 #ifndef USE_NO_TTS
 			if (!allTTSChecked) {
 				break;
@@ -350,9 +351,15 @@ void LogConfig::on_qtwMessages_itemChanged(QTreeWidgetItem *i, int column) {
 		QList< QTreeWidgetItem * > qlItems = qtwMessages->findItems(QString(), Qt::MatchContains);
 		for (QTreeWidgetItem *item : qlItems) {
 			if (item != allMessagesItem) {
-				item->setCheckState(column, allMessagesItem->checkState(column));
+				const auto state = allMessagesItem->checkState(column);
+				item->setCheckState(column, state);
+#ifndef USE_NO_TTS
+				if (state == Qt::Checked && (column == ColStaticSound || column == ColTTS))
+					item->setCheckState(column == ColTTS ? ColStaticSound : ColTTS, Qt::Unchecked);
+#endif
 			}
 		}
+		updateSelectAllButtons();
 	}
 
 	if (column != ColMessage && column != ColStaticSoundPath) {
@@ -723,13 +730,14 @@ QString Log::validHtml(const QString &html, QTextCursor *tc) {
 }
 
 void Log::log(MsgType mt, const QString &console, const QString &terse, bool ownMessage, const QString &overrideTTS,
-			  bool ignoreTTS) {
+			  bool ignoreTTS, unsigned int senderSession, qint64 channelId) {
 	if (QThread::currentThread() != thread()) {
 		// Invoke in main thread in order to keep the Qt gods on our side by not calling any UI
 		// functions from a separate thread (can lead to program crashes)
 		QMetaObject::invokeMethod(this, "log", Qt::QueuedConnection, Q_ARG(Log::MsgType, mt),
 								  Q_ARG(const QString &, console), Q_ARG(const QString &, terse),
-								  Q_ARG(bool, ownMessage), Q_ARG(const QString &, overrideTTS), Q_ARG(bool, ignoreTTS));
+								  Q_ARG(bool, ownMessage), Q_ARG(const QString &, overrideTTS), Q_ARG(bool, ignoreTTS),
+                                  Q_ARG(unsigned int, senderSession), Q_ARG(qint64, channelId));
 		return;
 	}
 
@@ -787,8 +795,12 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 		if (qdDate != dt.date()) {
 			qdDate = dt.date();
 			tc.insertFrame(qttf);
-			tc.insertHtml(
-				tr("[Date changed to %1]\n").arg(QLocale().toString(qdDate, QLocale::ShortFormat).toHtmlEscaped()));
+			QTextBlockFormat day;
+			day.setAlignment(Qt::AlignHCenter);
+			day.setTopMargin(6);
+			day.setBottomMargin(6);
+			tc.setBlockFormat(day);
+			tc.insertHtml(Log::msgColor(QLocale().toString(qdDate, QLocale::LongFormat).toHtmlEscaped(), Log::Time));
 			tc.movePosition(QTextCursor::End);
 			tc.setBlockFormat(bf);
 		}
@@ -807,13 +819,70 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 			qttf.setBorderStyle(QTextFrameFormat::BorderStyle_Dashed);
 		}
 
+		const bool chat    = mt == TextMessage || mt == PrivateTextMessage;
+		const auto session = chat && ownMessage ? Global::get().uiSession : senderSession;
+		auto *senderUser   = session ? ClientUser::get(session) : nullptr;
+		bool grouped = false;
+		if (senderUser && Global::get().mw->pmModel) {
+			qttf.setProperty(QTextFormat::UserProperty + 1, session);
+			qttf.setProperty(QTextFormat::UserProperty + 2, senderUser->qsName);
+			if (chat && channelId >= 0 && Channel::get(static_cast<unsigned int>(channelId)) && !qttf.border()) {
+				QTextCursor previous(tc);
+				if (previous.movePosition(QTextCursor::PreviousCharacter)) {
+					const auto last = previous.currentFrame()->frameFormat();
+					const auto elapsed = last.property(QTextFormat::UserProperty + 4).toDateTime().secsTo(dt);
+					grouped = last.hasProperty(QTextFormat::UserProperty + 3)
+						&& last.property(QTextFormat::UserProperty + 3).toLongLong() == channelId
+						&& last.property(QTextFormat::UserProperty + 1).toUInt() == session
+						&& last.property(QTextFormat::UserProperty + 2).toString() == senderUser->qsName
+						&& elapsed >= 0 && elapsed < 120;
+				}
+				qttf.setProperty(QTextFormat::UserProperty + 3, channelId);
+				qttf.setProperty(QTextFormat::UserProperty + 4, dt);
+			}
+			if (!grouped) {
+				const auto icon = Global::get().mw->pmModel->avatarFor(senderUser);
+				qttf.setProperty(QTextFormat::UserProperty, icon.pixmap(64, 64));
+			}
+			qttf.setLeftMargin(chat ? 44 : 30);
+			qttf.setTopMargin(grouped ? 0 : 3);
+			qttf.setBottomMargin(msgMargin + (chat ? 1 : 3));
+		}
 		tc.insertFrame(qttf);
 
 		const QString timeString =
 			dt.time().toString(QLatin1String(Global::get().s.bLog24HourClock ? "HH:mm:ss" : "hh:mm:ss AP"));
-		tc.insertHtml(Log::msgColor(QString::fromLatin1("[%1] ").arg(timeString.toHtmlEscaped()), Log::Time));
-
-		validHtml(console, &tc);
+		const auto stamp =
+			Log::msgColor(QStringLiteral("<small>%1</small>").arg(timeString.toHtmlEscaped()), Log::Time);
+		QString body = console;
+		if (grouped) {
+			const auto prefix = ownMessage ? MainWindow::tr("To %1: %2").arg(Log::formatChannel(Channel::get(static_cast<unsigned int>(channelId))), QString())
+				: MainWindow::tr("%1: %2").arg(MainWindow::tr("(%1) %2").arg(MainWindow::tr("Channel"), formatClientUser(senderUser, Source)), QString());
+			if (body.startsWith(prefix))
+				body.remove(0, prefix.size());
+		} else if (chat && senderUser) {
+			// Only split the prefix created locally by msgTextMessage. Never
+			// derive the author's identity from user-supplied message markup.
+			const auto author = formatClientUser(senderUser, Source);
+			const auto end    = body.indexOf(author);
+			if (!ownMessage && end >= 0) {
+				const auto prefix  = body.left(end + author.size());
+				const auto pattern = MainWindow::tr("%1: %2").arg(prefix, QString());
+				if (body.startsWith(pattern)) {
+					body.remove(0, pattern.size());
+					validHtml(prefix, &tc);
+				} else {
+					validHtml(author, &tc);
+				}
+			} else {
+				validHtml(author, &tc);
+			}
+			tc.insertHtml(QStringLiteral(" &nbsp;") + stamp);
+			tc.insertBlock(QTextBlockFormat(), QTextCharFormat());
+		} else {
+			tc.insertHtml(stamp + QStringLiteral(" &nbsp;"));
+		}
+		validHtml(body, &tc);
 		tc.movePosition(QTextCursor::End);
 		Global::get().mw->qteLog->setTextCursor(tc);
 

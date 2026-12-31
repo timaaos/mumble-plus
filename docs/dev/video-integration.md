@@ -166,7 +166,7 @@ Use a common clock on a local test rig for the latency measurement.
 | Scenario | Initial acceptance target |
 | --- | --- |
 | Two shares and four cameras, ten viewers | Under a controlled 40 ms RTT and sufficient bandwidth, p95 voice playout delay rises by at most 10 ms and voice loss by at most 0.5 percentage points. |
-| One 720p share at 10 fps | p95 capture-to-display below 300 ms at 40 ms RTT without induced loss. A new viewer sees a decodable frame within 1 second. |
+| One 720p share at 30 fps over UDP | p95 capture-to-display below 300 ms at 40 ms RTT without induced loss. A new viewer sees a decodable frame within 1 second. |
 | Uplink abruptly capped below requested video rate | Voice stays usable. Video backs off or pauses. No growth in queue age or memory over repeated cycles. |
 | 0%, 1% and 5% loss, burst loss, reordering and UDP blocked on one leg | No stalls in audio, no keyframe request storm, and a clear reduced-quality or paused state. |
 | Twenty focus changes, folding, then moving channels | No extra encoder per viewer, no stale video after the move and no media forwarded to unsubscribed recipients. |
@@ -181,10 +181,14 @@ Use a common clock on a local test rig for the latency measurement.
 | 4. Live UDP | Connect Qt capture and the codec to the relay. Keep a manual stop control available in every layout. | Two publishers each share a camera and screen. Viewers focus different feeds. Compare voice loss and delay with a voice-only baseline under a saturated link. |
 | 5. Fallback and scaling | Test TCP-only sender, receiver and both. Add a thumbnail layer only if measurements justify a second encode. | No unbounded backlog. Hidden feeds stop consuming bandwidth. Test partial outages, rapid switches and reconnects. |
 
+Screen sharing targets 720p at 30 fps and 2 Mb/s over UDP. If the publisher
+or any subscriber uses TCP, the shared encoder switches to 10 fps and
+480 kb/s. The encoder can reduce bitrate further when frames are dropped.
+
 One encoded stream per source means smaller tiles save no network bandwidth
 by themselves. For example, four cameras at 300 kb/s and two shares at
-1.2 Mb/s total 3.6 Mb/s per viewer. Ten receiving viewers cost the relay
-about 36 Mb/s outbound before transport overhead. When capacity is limited,
+2 Mb/s total 5.2 Mb/s per viewer. Five receiving viewers cost the relay
+about 26 Mb/s outbound before transport overhead. When capacity is limited,
 show avatars or paused tiles for excess feeds and prioritize the selected one.
 
 ## Build constraints

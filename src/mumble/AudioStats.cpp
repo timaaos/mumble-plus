@@ -62,6 +62,25 @@ void AudioBar::paintEvent(QPaintEvent *) {
 	int min   = static_cast< int >(static_cast< float >(iMin) * scale + 0.5f);
 	int peak  = static_cast< int >(static_cast< float >(iPeak) * scale + 0.5f);
 
+	if (property("segmented").toBool() && !Global::get().s.bHighContrast) {
+		const int count   = qMax(1, width() / 8);
+		const auto accent = palette().highlight().color();
+		auto idle         = palette().windowText().color();
+		idle.setAlpha(36);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < count; ++i) {
+			const int x       = i * width() / count;
+			const auto active = above == 0 ? accent : x < below ? qcBelow : x < above ? qcInside : qcAbove;
+			p.setBrush(x < val ? active : idle);
+			p.drawRoundedRect(x, 2, 4, h - 4, 1, 1);
+		}
+		p.setBrush(accent);
+		if (above > 0)
+			for (int x : { below, above })
+				p.drawRoundedRect(qMin(x, width() - 2), 0, 2, h, 1, 1);
+		return;
+	}
 	if (Global::get().s.bHighContrast) {
 		// Draw monochrome representation
 		QColor fg = QPalette().windowText().color();

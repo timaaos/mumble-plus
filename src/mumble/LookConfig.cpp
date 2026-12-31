@@ -46,24 +46,10 @@ LookConfig::LookConfig(Settings &st) : ConfigWidget(st) {
 	qcbHideTray->hide();
 #endif
 
+	// Measuring every translated language name triggers font fallback for every script.
+	qcbLanguage->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	qcbLanguage->setMinimumContentsLength(15);
 	qcbLanguage->addItem(tr("System default"));
-	QDir d(QLatin1String(":"), QLatin1String("mumble_*.qm"), QDir::Name, QDir::Files);
-	for (const QString &key : d.entryList()) {
-		QString cc        = key.mid(7, key.indexOf(QLatin1Char('.')) - 7);
-		QLocale tmpLocale = QLocale(cc);
-
-		// If there is no native language name, use the locale
-		QString displayName = cc;
-		if (!tmpLocale.nativeLanguageName().isEmpty()) {
-			displayName = QString(QLatin1String("%1 (%2)")).arg(tmpLocale.nativeLanguageName()).arg(cc);
-		} else if (cc == QLatin1String("eo")) {
-			// Can't initialize QLocale for a countryless language (QTBUG-8452, QTBUG-14592).
-			// We only have one so special case it.
-			displayName = QLatin1String("Esperanto (eo)");
-		}
-
-		qcbLanguage->addItem(displayName, QVariant(cc));
-	}
 
 	qcbExpand->addItem(tr("None"), Settings::NoChannels);
 	qcbExpand->addItem(tr("Only with users"), Settings::ChannelsWithUsers);
@@ -83,6 +69,7 @@ LookConfig::LookConfig(Settings &st) : ConfigWidget(st) {
 	connect(followSystem, &QCheckBox::toggled, themePages->tabBar(), &QTabBar::setVisible);
 	lightGallery->setAccessibleName(tr("Light themes"));
 	darkGallery->setAccessibleName(tr("Dark themes"));
+	connect(themeSearch, &QLineEdit::textChanged, this, &LookConfig::filterThemes);
 
 	QDir userThemeDirectory = Themes::getUserThemesDirectory();
 	if (userThemeDirectory.exists()) {
@@ -172,25 +159,73 @@ void LookConfig::setActiveThemes(const std::optional< ThemeInfo::StyleInfo > con
 								 const std::optional< ThemeInfo::StyleInfo > configuredDarkStyle) {
 	selectThemeStyle(configuredStyle, lightGallery);
 	selectThemeStyle(configuredDarkStyle, darkGallery);
+	filterThemes();
 }
 
-void LookConfig::reloadThemes() {
-	const ThemeMap themes = Themes::getThemes();
-	for (QListWidget *gallery : { lightGallery, darkGallery }) {
-		gallery->clear();
-		for (const auto &theme : themes) {
-			for (const auto &style : theme.styles) {
-				const QString label = theme.name + QLatin1Char(' ') + style.name;
-				const QIcon preview(style.preview.exists() ? style.preview.filePath() : QLatin1String("skin:mumble.svg"));
-				auto *item = new QListWidgetItem(preview, label, gallery);
-				item->setData(Qt::UserRole, QVariant::fromValue(style));
-				item->setToolTip(label.toHtmlEscaped());
-			}
+void LookConfig::filterThemes() {
+	const bool found = lightGallery->filter(themeSearch->text());
+	darkGallery->filter(themeSearch->text());
+	noThemes->setVisible(!found);
+}
+
+void LookConfig::reloadThemes(const ThemeMap &themes) {
+	lightGallery->clear();
+	darkGallery->clear();
+	for (const auto &theme : themes) {
+		for (const auto &style : theme.styles) {
+			const QString label = theme.name + QLatin1Char(' ') + style.name;
+			const QIcon preview(style.preview.exists() ? style.preview.filePath() : QLatin1String("skin:mumble.svg"));
+			auto *item = new QListWidgetItem(preview, label, lightGallery);
+			item->setData(Qt::UserRole, QVariant::fromValue(style));
+			item->setToolTip(label.toHtmlEscaped());
+			darkGallery->addItem(item->clone());
 		}
 	}
 }
 
+// Populate the full list only for the language picker and detailed editor.
+// Measuring all scripts forces the platform to discover many fallback fonts.
+void LookConfig::populateLanguages() {
+	if (m_languagesLoaded)
+		return;
+	m_languagesLoaded = true;
+	const QSignalBlocker blocker(qcbLanguage);
+	const QString selected = qcbLanguage->currentData().toString();
+	while (qcbLanguage->count() > 1)
+		qcbLanguage->removeItem(1);
+	QDir d(QLatin1String(":"), QLatin1String("mumble_*.qm"), QDir::Name, QDir::Files);
+	for (const QString &key : d.entryList()) {
+		QString cc        = key.mid(7, key.indexOf(QLatin1Char('.')) - 7);
+		QLocale tmpLocale = QLocale(cc);
+
+		// If there is no native language name, use the locale
+		QString displayName = cc;
+		if (!tmpLocale.nativeLanguageName().isEmpty()) {
+			displayName = QString(QLatin1String("%1 (%2)")).arg(tmpLocale.nativeLanguageName()).arg(cc);
+		} else if (cc == QLatin1String("eo")) {
+			// Can't initialize QLocale for a countryless language (QTBUG-8452, QTBUG-14592).
+			// We only have one so special case it.
+			displayName = QLatin1String("Esperanto (eo)");
+		}
+
+		qcbLanguage->addItem(displayName, QVariant(cc));
+	}
+
+	qcbLanguage->setCurrentIndex(qMax(0, qcbLanguage->findData(selected)));
+}
+
+void LookConfig::showEvent(QShowEvent *event) {
+	populateLanguages();
+	ConfigWidget::showEvent(event);
+}
+
 void LookConfig::load(const Settings &r) {
+	if (!m_languagesLoaded) {
+		if (qcbLanguage->count() > 1)
+			qcbLanguage->removeItem(1);
+		if (!r.qsLanguage.isEmpty())
+			qcbLanguage->addItem(QLocale(r.qsLanguage).nativeLanguageName(), r.qsLanguage);
+	}
 	loadComboBox(qcbLanguage, 0);
 	loadComboBox(qcbChannelDrag, 0);
 	loadComboBox(qcbUserDrag, 0);
@@ -230,9 +265,10 @@ void LookConfig::load(const Settings &r) {
 	loadCheckBox(qcbChatBarUseSelection, r.bChatBarUseSelection);
 	loadCheckBox(qcbFilterHidesEmptyChannels, r.bFilterHidesEmptyChannels);
 
-	reloadThemes();
-	const std::optional< ThemeInfo::StyleInfo > configuredStyle     = Themes::getThemeStyle(r, false);
-	const std::optional< ThemeInfo::StyleInfo > configuredDarkStyle = Themes::getThemeStyle(r, true);
+	const auto themes = Themes::getThemes();
+	reloadThemes(themes);
+	const std::optional< ThemeInfo::StyleInfo > configuredStyle     = Themes::getThemeStyle(r, false, themes);
+	const std::optional< ThemeInfo::StyleInfo > configuredDarkStyle = Themes::getThemeStyle(r, true, themes);
 	setActiveThemes(configuredStyle, configuredDarkStyle);
 
 	loadCheckBox(qcbUsersAlwaysVisible, r.talkingUI_UsersAlwaysVisible);
@@ -366,7 +402,7 @@ void LookConfig::themeDirectoryChanged() {
 	const std::optional< ThemeInfo::StyleInfo > configuredDarkStyle =
 		toOptionalStyle(darkGallery->currentIndex().data(Qt::UserRole));
 
-	reloadThemes();
+	reloadThemes(Themes::getThemes());
 	setActiveThemes(configuredStyle, configuredDarkStyle);
 }
 

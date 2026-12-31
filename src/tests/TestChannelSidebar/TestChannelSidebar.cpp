@@ -6,10 +6,13 @@
 #include "Avatar.h"
 #include "ChannelSidebar.h"
 #include "ChatImages.h"
+#include "ConfirmationPanel.h"
+#include "SettingsChoice.h"
 #include "SkinColors.h"
 #include <QScopedValueRollback>
 
 #include "ProfileDialog.h"
+#include "ProfileCard.h"
 #include <QDialogButtonBox>
 #include <QLineEdit>
 #include <QPainter>
@@ -46,16 +49,89 @@ private slots:
 		QAction mute, deafen, settings;
 		ChannelSidebar bar(nullptr, mute, deafen, settings, nullptr);
 		bar.setStyleSheet(QStringLiteral("#ChannelSidebar { background-color: #121212; }"));
+		auto stale = bar.palette();
+		stale.setColor(QPalette::Base, QColor(17, 18, 19));
+		bar.setPalette(stale);
 		bar.resize(320, bar.height());
 		bar.show();
 		QCoreApplication::processEvents();
 		const auto image = bar.grab().toImage();
+		QCOMPARE(image.pixelColor(QPoint(170, 4) * image.devicePixelRatio()), QApplication::palette().base().color());
+		auto *picture = bar.findChild< QToolButton * >(QStringLiteral("ProfilePicture"));
+		QVERIFY(!picture->mask().contains(QPoint(3, 3)));
+		QVERIFY(picture->mask().contains(picture->rect().center()));
 		for (int y : { ChannelSidebar::ProfileClearance - 1, ChannelSidebar::ProfileClearance + 2, bar.height() - 5 })
 			QCOMPARE(image.pixelColor(QPoint(170, y) * image.devicePixelRatio()), surface);
 	}
 
+	void profilePanelAndBackdrop() {
+		QWidget host;
+		host.resize(420, 390);
+		host.show();
+		ProfileDialog editor(&host, QStringLiteral("River"), QStringLiteral("River"), Avatar::displayIcon({}), true,
+							 false, 5000);
+		editor.exportProfile->show();
+		bool visible = false;
+		QTimer::singleShot(30, &editor, [&] {
+			QTest::mouseClick(&editor, Qt::LeftButton, Qt::NoModifier, QPoint(6, 10));
+			visible = editor.isVisible() && editor.exportProfile->isVisible() && editor.window() == &host;
+			auto *shade = host.findChild< QWidget * >(QStringLiteral("profileShade"));
+			if (shade)
+				QTest::mouseClick(shade, Qt::LeftButton, Qt::NoModifier, QPoint(4, 4));
+		});
+		QTimer::singleShot(1500, &editor, &QDialog::accept);
+		QCOMPARE(editor.execPanel(&host), int(QDialog::Rejected));
+		QVERIFY(visible);
+		QVERIFY(!host.findChild< QWidget * >(QStringLiteral("profileShade")));
+	}
+
+	void confirmationDismissal() {
+		QWidget host;
+		host.resize(480, 360);
+		host.show();
+		for (int i = 0; i < 3; ++i) {
+			auto *panel = new ConfirmationPanel(&host, QStringLiteral("Move"), QStringLiteral("Move River to Games?"),
+												QStringLiteral("Move"));
+			QSignalSpy result(panel, &QDialog::finished);
+			QVERIFY(panel->isVisible());
+			QTest::mouseClick(panel, Qt::LeftButton, Qt::NoModifier, QPoint(12, 12));
+			QCOMPARE(result.size(), 0);
+			if (i == 0)
+				QTest::keyClick(panel, Qt::Key_Escape);
+			else if (i == 1)
+				QTest::mouseClick(panel->parentWidget(), Qt::LeftButton, Qt::NoModifier, QPoint(3, 3));
+			else
+				panel->findChild< QPushButton * >(QStringLiteral("confirm"))->click();
+			QCOMPARE(result.size(), 1);
+			QCOMPARE(result.first().first().toInt(), int(i == 2 ? QDialog::Accepted : QDialog::Rejected));
+			QVERIFY(!panel->parentWidget()->isVisible());
+		}
+	}
+
+	void languageSelection() {
+		QWidget host;
+		host.resize(454, 600);
+		host.show();
+		QComboBox combo;
+		combo.addItem(QStringLiteral("System"));
+		combo.addItem(QStringLiteral("English"), QStringLiteral("en"));
+		combo.addItem(QStringLiteral("Русский"), QStringLiteral("ru"));
+		combo.setCurrentIndex(2);
+		auto *picker =
+			new SettingsChoice::Picker(&host, &combo, &host, QStringLiteral("Language"), QStringLiteral("Search"));
+		auto *list  = picker->findChild< QListView * >();
+		auto *query = picker->findChild< QLineEdit * >();
+		QCOMPARE(list->currentIndex().data(), combo.currentText());
+		query->setText(QStringLiteral("Russian"));
+		QCOMPARE(list->currentIndex().row(), 0);
+		query->clear();
+		QCOMPARE(list->currentIndex().row(), 2);
+		QCOMPARE(combo.currentIndex(), 2);
+	}
+
 	void firstRunProfile() {
-		ProfileDialog dialog(nullptr, {}, QStringLiteral("Your profile"), Avatar::displayIcon({}), true, false, 5000, true);
+		ProfileDialog dialog(nullptr, {}, QStringLiteral("Your profile"), Avatar::displayIcon({}), true, false, 5000,
+							 true);
 		dialog.setDescription({}, false);
 		dialog.show();
 		QCoreApplication::processEvents();
@@ -72,6 +148,66 @@ private slots:
 		QCOMPARE(dialog.result(), static_cast< int >(QDialog::Accepted));
 	}
 
+	void interactiveProfileCard() {
+		QWidget host;
+		host.resize(520,420);
+		host.show();
+		QPixmap cover(300, 100);
+		cover.fill(Qt::magenta);
+		auto *card = new ProfileCard(&host, QStringLiteral("River"), Avatar::displayIcon({}).pixmap(96, 96), cover,
+									 QStringLiteral("Message"));
+		card->present(host.mapToGlobal(QPoint(505, 380)), true);
+		card->setBio(QStringLiteral("Weekend games"));
+		QTest::qWait(190);
+		QVERIFY(host.rect().contains(card->geometry()));
+		QVERIFY(card->button->isVisible());
+		const auto snapshot = card->grab().toImage();
+		QCOMPARE(snapshot.pixelColor(0, 35), QColor(Qt::magenta));
+		QCOMPARE(snapshot.pixelColor(snapshot.width() - 1, 35), QColor(Qt::magenta));
+		QSignalSpy clicked(card->button, &QPushButton::clicked);
+		QTest::mouseClick(card->button, Qt::LeftButton);
+		QCOMPARE(clicked.size(), 1);
+		QTest::keyClick(card, Qt::Key_Escape);
+		QVERIFY(!card->isVisible());
+	}
+
+	void profileBannerCrop() {
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const auto path = dir.filePath(QStringLiteral("photo.png"));
+		QImage photo(600, 600, QImage::Format_RGB32);
+		photo.fill(Qt::blue);
+		QPainter painter(&photo);
+		painter.fillRect(0, 200, 600, 200, Qt::red);
+		painter.end();
+		QVERIFY(photo.save(path));
+		QWidget host;
+		host.resize(480, 640);
+		host.show();
+		auto finish = [&host](bool accept) {
+			QTimer::singleShot(0, &host, [&host, accept] {
+				auto *dialog = host.findChild< QDialog * >();
+				if (dialog)
+					dialog->done(accept ? QDialog::Accepted : QDialog::Rejected);
+			});
+		};
+		finish(true);
+		const auto bytes = Avatar::editBanner(&host, path);
+		const auto image = QImage::fromData(bytes, "PNG");
+		QCOMPARE(image.size(), QSize(300, 100));
+		QCOMPARE(image.pixelColor(0, 0), QColor(Qt::red));
+		QCOMPARE(image.pixelColor(299, 99), QColor(Qt::red));
+		finish(false);
+		QVERIFY(Avatar::editBanner(&host, path).isEmpty());
+		ProfileDialog profile(nullptr, QStringLiteral("Fern"), QStringLiteral("Fern"), Avatar::displayIcon({}), true,
+							  false, 5000);
+		profile.setBanner(bytes);
+		QCOMPARE(profile.banner, bytes);
+		profile.setBanner({});
+		QVERIFY(profile.banner.isEmpty());
+		QVERIFY(!profile.findChild< QPushButton * >(QStringLiteral("banner"))->text().isEmpty());
+	}
+
 	void profileCertificateDetails() {
 		ProfileDialog dialog(nullptr, QStringLiteral("Fern"), QStringLiteral("Fern"), Avatar::displayIcon({}), true,
 							 false, 5000);
@@ -79,20 +215,12 @@ private slots:
 		dialog.setCertificateInfo(digest, QDate(2030, 1, 2));
 		dialog.show();
 		QCoreApplication::processEvents();
-		auto *toggle = dialog.findChild< QToolButton * >();
-		QVERIFY(toggle && !toggle->isChecked());
-		toggle->click();
-		QVERIFY(toggle->isChecked());
-		for (auto *field : dialog.findChildren< QLineEdit * >()) {
-			if (field->isReadOnly()) {
-				QVERIFY(field->isVisible());
-				QCOMPARE(field->text(), digest);
-				toggle->click();
-				QVERIFY(!field->isVisible());
-				return;
-			}
-		}
-		QFAIL("Missing certificate fingerprint");
+		auto *copy = dialog.findChild< QPushButton * >(QStringLiteral("fingerprint"));
+		QVERIFY(copy && copy->isVisible());
+		QVERIFY(!dialog.exportProfile->icon().isNull());
+		QCOMPARE(copy->text().remove(QLatin1Char(' ')).remove(QLatin1Char('\n')), digest);
+		dialog.setBanner({});
+		QVERIFY(dialog.banner.isEmpty());
 	}
 
 	void profileGeometryMatchesChannels() {
@@ -146,7 +274,7 @@ private slots:
 							 false, 5000);
 		dialog.setImportMode(QStringLiteral("northline"), true);
 		dialog.setDescription(QStringLiteral("Weekend games"), false);
-		dialog.removeAvatar->show();
+		dialog.removeAvatar->setEnabled(true);
 		dialog.resize(360, 450);
 		dialog.show();
 		QCoreApplication::processEvents();
@@ -156,6 +284,22 @@ private slots:
 			QVERIFY(button->width() >= button->fontMetrics().horizontalAdvance(button->text()));
 			QVERIFY(dialog.rect().contains(QRect(button->mapTo(&dialog, QPoint()), button->size())));
 		}
+	}
+
+	void inlineProfileEditing() {
+		ProfileDialog dialog(nullptr, QStringLiteral("Fern"), QStringLiteral("Fern"), Avatar::displayIcon({}), true, false, 5000);
+		dialog.show();
+		QCoreApplication::processEvents();
+		auto *name   = dialog.findChild< QLineEdit * >(QStringLiteral("profileName"));
+		auto *avatar = dialog.findChild< QPushButton * >(QStringLiteral("editAvatar"));
+		QVERIFY(name && avatar);
+		QVERIFY(qAbs(avatar->mapTo(&dialog, avatar->rect().center()).y() - name->geometry().center().y()) < 10);
+		QSignalSpy change(dialog.changeAvatar, &QAction::triggered);
+		QTest::mouseClick(avatar, Qt::LeftButton);
+		QCOMPARE(change.size(), 1);
+		name->selectAll();
+		QTest::keyClicks(name, "Willow");
+		QCOMPARE(dialog.username(), QStringLiteral("Willow"));
 	}
 
 	void localProfileName() {
@@ -240,16 +384,16 @@ private slots:
 
 	void squareFallbackAndActivityBorder() {
 		const QColor blue(0x44, 0xa3, 0xf2);
-		const auto idle = Avatar::displayIcon({}).pixmap(64, 64).toImage();
+		const auto idle = Avatar::displayIcon({}).pixmap(QSize(64, 64), 1.0).toImage();
 		QCOMPARE(idle.pixelColor(0, 0).alpha(), 0);
 		QCOMPARE(idle.pixelColor(32, 1), QColor(0x34, 0xa8, 0x53));
 		QCOMPARE(idle.pixelColor(32, 22), QColor(Qt::white));
-		QCOMPARE(Avatar::displayIcon({}, blue).pixmap(64, 64).toImage().pixelColor(32, 1), blue);
+		QCOMPARE(Avatar::displayIcon({}, blue).pixmap(QSize(64, 64), 1.0).toImage().pixelColor(32, 1), blue);
 		QPixmap image(64, 64);
 		image.fill(Qt::red);
 		const QIcon photo(image);
-		QCOMPARE(Avatar::displayIcon(photo).pixmap(64, 64).toImage().pixelColor(0, 0).alpha(), 0);
-		const auto active = Avatar::displayIcon(photo, blue).pixmap(64, 64).toImage();
+		QCOMPARE(Avatar::displayIcon(photo).pixmap(QSize(64, 64), 1.0).toImage().pixelColor(0, 0).alpha(), 0);
+		const auto active = Avatar::displayIcon(photo, blue).pixmap(QSize(64, 64), 1.0).toImage();
 		QCOMPARE(active.pixelColor(32, 1), blue);
 		QCOMPARE(active.pixelColor(0, 0).alpha(), 0);
 		QCOMPARE(active.pixelColor(32, 32), QColor(Qt::red));

@@ -190,6 +190,17 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 	if (msg.has_server_description() && msg.server_description().size() <= 4096) {
 		m_serverDescription = u8(msg.server_description());
 	}
+	serverProfile.profileBanners = msg.profile_banners();
+	serverProfile.serverBanner   = QPixmap();
+	if (serverProfile.profileBanners && msg.server_banner().size() <= ServerAvatar::MaxBytes) {
+		const auto data = QByteArray::fromStdString(msg.server_banner());
+		if (ServerAvatar::validBanner(data)) {
+			const auto image = QImage::fromData(data, "PNG");
+			if (image.size() == QSize(768, 256))
+				serverProfile.serverBanner = QPixmap::fromImage(image);
+		}
+	}
+	qtvUsers->doItemsLayout();
 	auto &badge = Global::get().sh->serverAvatar;
 	badge = QIcon();
 	QByteArray profileImage;
@@ -474,13 +485,20 @@ void MainWindow::msgUserState(const MumbleProto::UserState &msg) {
 			if (pDst->cChannel == pSelf->cChannel) {
 				Global::get().l->log(
 					Log::ChannelJoinConnect,
-					tr("%1 connected and entered channel.").arg(Log::formatClientUser(pDst, Log::Source)));
+					tr("%1 connected and entered channel.").arg(Log::formatClientUser(pDst, Log::Source)), {}, false,
+					{}, false, pDst->uiSession);
 			} else {
-				Global::get().l->log(Log::UserJoin, tr("%1 connected.").arg(Log::formatClientUser(pDst, Log::Source)));
+				Global::get().l->log(Log::UserJoin, tr("%1 connected.").arg(Log::formatClientUser(pDst, Log::Source)),
+									 {}, false, {}, false, pDst->uiSession);
 			}
 		}
 	}
 
+	if (msg.has_profile_banner() && msg.profile_banner().size() <= ServerAvatar::MaxProfileBanner) {
+		const auto bytes = QByteArray::fromStdString(msg.profile_banner());
+		if (bytes.isEmpty() || ServerAvatar::validProfileBanner(bytes))
+			pDst->setProperty("profileBanner", bytes);
+	}
 	if (msg.has_user_id()) {
 		pmModel->setUserId(pDst, static_cast< int >(msg.user_id()));
 	}
@@ -960,9 +978,11 @@ void MainWindow::msgUserRemove(const MumbleProto::UserRemove &msg) {
 	} else {
 		if (pDst->cChannel == pSelf->cChannel || pDst->cChannel->allLinks().contains(pSelf->cChannel)) {
 			Global::get().l->log(Log::ChannelLeaveDisconnect,
-								 tr("%1 left channel and disconnected.").arg(Log::formatClientUser(pDst, Log::Source)));
+								 tr("%1 left channel and disconnected.").arg(Log::formatClientUser(pDst, Log::Source)),
+								 {}, false, {}, false, pDst->uiSession);
 		} else {
-			Global::get().l->log(Log::UserLeave, tr("%1 disconnected.").arg(Log::formatClientUser(pDst, Log::Source)));
+			Global::get().l->log(Log::UserLeave, tr("%1 disconnected.").arg(Log::formatClientUser(pDst, Log::Source)),
+								 {}, false, {}, false, pDst->uiSession);
 		}
 	}
 
@@ -1150,7 +1170,10 @@ void MainWindow::msgTextMessage(const MumbleProto::TextMessage &msg) {
 
 	Global::get().l->log(privateMessage ? Log::PrivateTextMessage : Log::TextMessage,
 						 tr("%1: %2").arg(prefixMessage).arg(u8(msg.message())), tr("Message from %1").arg(plainName),
-						 false, overrideTTS, pSrc ? pSrc->bLocalIgnoreTTS : false);
+						 false, overrideTTS, pSrc ? pSrc->bLocalIgnoreTTS : false, pSrc ? pSrc->uiSession : 0,
+						 msg.channel_id_size() == 1 && !msg.tree_id_size() && !msg.session_size()
+							 ? static_cast< qint64 >(msg.channel_id(0))
+							 : -1);
 }
 
 /// This message is being received when the server informs the client about the access control list (ACL) for
@@ -1624,7 +1647,8 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 			previous = packet->number;
 			watcher->setFuture(QtConcurrent::run(decodeVideoFrame, decoder, size, std::move(*packet), reset));
 		});
-		timer->start(33);
+		// Poll faster than the sender so jitter does not build a decode backlog.
+		timer->start(camera ? 33 : 16);
 	});
 #else
 	Q_UNUSED(msg);

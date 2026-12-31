@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 
@@ -26,12 +27,15 @@ class Client:
         auth = proto.Authenticate(username=name, opus=True, password=password)
         if revision:
             auth.request_server_description = True
+            auth.profile_banners = True
             auth.screen_audio = name != "Idle"
             auth.video_protocol_revision = revision
             auth.video_tcp_only = True
+        self.banners = bool(revision)
         self.send(2, auth)
         sync = proto.ServerSync.FromString(self.read(5))
         self.session = sync.session
+        assert sync.profile_banners == self.banners
         assert sync.HasField("server_name") == bool(revision)
         if revision:
             assert sync.server_name == "Relay test"
@@ -63,6 +67,8 @@ class Client:
         while True:
             message, size = struct.unpack("!HI", self.receive(6))
             data = self.receive(size)
+            if message == 9 and not self.banners:
+                assert not proto.UserState.FromString(data).HasField("profile_banner")
             if message == 4:
                 raise RuntimeError(proto.Reject.FromString(data))
             if message in (1, 127) and message != kind:
@@ -121,6 +127,21 @@ def check(port, password):
     idle = Client(port, "Idle", 1)
     stock = Client(port, "Stock", 0)
     future = Client(port, "Future", 2, enabled=False)
+    # Synchronize before testing standalone banner updates, including removal.
+    viewer.barrier()
+
+    def chunk(kind, data):
+        return struct.pack("!I", len(data)) + kind + data + struct.pack("!I", zlib.crc32(kind + data))
+
+    banner = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 300, 100, 8, 2, 0, 0, 0))
+              + chunk(b"IDAT", zlib.compress(bytes(901 * 100))) + chunk(b"IEND", b""))
+    for image in (banner, b""):
+        sender.send(9, proto.UserState(session=sender.session, profile_banner=image))
+        update = proto.UserState.FromString(viewer.read(9))
+        assert update.session == sender.session and update.HasField("profile_banner")
+        assert update.profile_banner == image
+        stock.barrier()
+    print("PASS: profile banner updates restricted to compatible clients")
     future.send(127, control(operation=control.PUBLISH, source=control.CAMERA,
                              width=640, height=360, request_id=1, channel_id=0))
     future.barrier()

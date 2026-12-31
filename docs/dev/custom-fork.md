@@ -193,6 +193,24 @@ Murmur sends it only on request, in ServerSync field 51001. Both are optional
 fork extensions on the existing connection. Without a usable image the sidebar
 and information dialog show the initial of the root name or host.
 
+Set `serverbanner=banner.png` beside the avatar setting and restart Murmur to
+display a banner above the server name in the channel list and in Server
+Information. The image must be a 768×256 PNG up to 256 KiB. Relative paths
+resolve from the INI directory. Mount the image in the container as well
+when using Docker.
+
+In **Edit profile**, choose **Add banner**, drag the image into position,
+adjust the zoom and save the profile. The client stores the cropped 300×100
+PNG locally and includes it in profile exports. The banner is visible to
+other compatible clients across the server. Murmur keeps it for the session.
+Select the image again to change or remove it.
+
+Clients opt in with `Authenticate.profile_banners`. The server confirms
+support in `ServerSync.profile_banners` and can include `server_banner`.
+The client then sends its own `UserState.profile_banner` (32 KiB maximum).
+An empty byte string clears it. Voice and video settings are independent
+of banner support.
+
 Disable **Use channel sidebar layout** to return to the saved legacy layout.
 The four legacy layout selectors have been removed from the settings page.
 

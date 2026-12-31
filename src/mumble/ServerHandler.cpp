@@ -1086,6 +1086,7 @@ void ServerHandler::serverConnectionConnected() {
 
 	mpa.set_opus(true);
 	mpa.set_request_server_avatar(true);
+	mpa.set_profile_banners(true);
 	mpa.set_request_server_description(true);
 #ifdef USE_VIDEO_CODEC
 	mpa.set_video_protocol_revision(1);

@@ -7,6 +7,7 @@
 #include "Avatar.h"
 #include "SkinColors.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QIcon>
 #include <QMouseEvent>
@@ -34,6 +35,11 @@ ChannelSidebar::ChannelSidebar(QTreeView *users, QAction &mute, QAction &deafen,
 	m_avatar.setFixedSize(66, 66);
 	m_avatar.setIconSize(QSize(60, 60));
 	m_avatar.setAutoRaise(true);
+	m_avatar.setCursor(Qt::PointingHandCursor);
+	m_avatar.setStyleSheet(QStringLiteral("QToolButton#ProfilePicture { background: transparent; border: none; padding: 0; }"));
+	QPainterPath clip;
+	clip.addRoundedRect(QRectF(m_avatar.rect().adjusted(3, 3, -3, -3)), 6, 6);
+	m_avatar.setMask(QRegion(clip.toFillPolygon().toPolygon()));
 	m_avatar.setToolTip(tr("Switch or edit profile"));
 	m_avatar.setAccessibleName(m_avatar.toolTip());
 	connect(&m_avatar, &QToolButton::clicked, this, &ChannelSidebar::editProfileRequested);
@@ -171,7 +177,7 @@ bool ChannelSidebar::eventFilter(QObject *object, QEvent *event) {
 		// The server details pane ends at this strip. Extend its background
 		// under the same shoulder that overlays the channel tree.
 		if (!m_viewport)
-			painter.fillRect(0, 0, w, h, palette().base());
+			painter.fillRect(0, 0, w, h, QApplication::palette().base());
 		shape.lineTo(w - 14, h - 2);
 		shape.quadTo(w, h - 2, w, h - 16);
 		shape.lineTo(w, m_edge.height());

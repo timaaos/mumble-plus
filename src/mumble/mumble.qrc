@@ -1,4 +1,14 @@
 <RCC>
+    <qresource prefix="/settings-forms">
+        <file>AudioInput.ui</file>
+        <file>AudioOutput.ui</file>
+        <file>LookConfig.ui</file>
+        <file>NetworkConfig.ui</file>
+        <file>GlobalShortcut.ui</file>
+        <file>Log.ui</file>
+        <file>PluginConfig.ui</file>
+        <file>Overlay.ui</file>
+    </qresource>
     <qresource prefix="/">
         <file alias="rec.svg">../../icons/rec.svg</file>
         <file alias="mumble.svg">../../icons/mumble.svg</file>

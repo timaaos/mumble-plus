@@ -24,8 +24,9 @@ public:
 	bool isScrolledToBottom();
 
 protected:
+	void paintEvent(QPaintEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
- void mouseReleaseEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
 };
 
 class ChatbarTextEdit : public QTextEdit {

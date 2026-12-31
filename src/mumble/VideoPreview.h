@@ -32,7 +32,7 @@ class QToolButton;
 class VideoSurface : public QWidget {
 	Q_OBJECT
 public:
-	explicit VideoSurface(QWidget *parent);
+	explicit VideoSurface(QWidget *parent, bool remote = false);
 	QVideoSink *videoSink() { return &m_sink; }
 	Qt::AspectRatioMode aspectRatioMode() const { return m_aspect; }
 	void setAspectRatioMode(Qt::AspectRatioMode mode);

@@ -840,7 +840,8 @@ private slots:
 		QTest::addColumn<int>("fps");
 		QTest::addColumn<int>("bitrate");
 		QTest::newRow("camera") << 640 << 360 << 15 << 300000;
-		QTest::newRow("screen") << 1280 << 720 << 10 << 1200000;
+		QTest::newRow("screen") << 1280 << 720 << VideoLimits::ScreenFps << VideoLimits::ScreenBitrate;
+		QTest::newRow("tcp-screen") << 1280 << 720 << VideoLimits::TcpScreenFps << VideoLimits::TcpScreenBitrate;
 	}
 
 	void measureLocalVideoPipeline() {

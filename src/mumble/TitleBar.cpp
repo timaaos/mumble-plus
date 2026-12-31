@@ -192,6 +192,13 @@ bool TitleBar::eventFilter(QObject *object, QEvent *event) {
 		updateControls();
 	}
 	QWidget *widget = qobject_cast< QWidget * >(object);
+	// A gap between two menu actions can propagate its press to the drag row.
+	if (m_custom && (object == &m_row || object == &m_menu)
+		&& (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) && m_menu.isVisible()) {
+		const auto pos = m_menu.mapFromGlobal(static_cast<QMouseEvent *>(event)->globalPosition().toPoint());
+		if (pos.x() >= 0 && pos.x() < m_menu.width() && (object == &m_row || !m_menu.actionAt(pos)))
+			return true;
+	}
 	if (!m_custom || !widget || widget->window() != &m_window) {
 		return QWidget::eventFilter(object, event);
 	}

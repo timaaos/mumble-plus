@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "ProfileArchive.h"
+#include "../ServerAvatar.h"
 
 #include "Avatar.h"
 #include "Cert.h"
@@ -88,14 +89,26 @@ bool readFields(const ASN1_OCTET_STRING *value, LocalProfile &p) {
 												  QByteArray::AbortOnBase64DecodingErrors);
 	if (!decoded || !validAvatar(decoded.decoded))
 		return false;
+	if (fields.contains("banner")) {
+		const auto banner = QByteArray::fromBase64Encoding(fields.value("banner").toString().toLatin1(),
+														   QByteArray::AbortOnBase64DecodingErrors);
+		if (!fields.value("banner").isString() || !banner
+			|| (!banner.decoded.isEmpty() && !ServerAvatar::validProfileBanner(banner.decoded)))
+			return false;
+		p.banner = banner.decoded;
+	}
 	p.avatar = decoded.decoded;
 	return true;
 }
 } // namespace
 
 QByteArray ProfileArchive::encode(const LocalProfile &profile, const QString &password) {
-	if (profile.name.trimmed().isEmpty() || password.contains(QChar::Null)
-		|| !CertWizard::validateCert(profile.certificate) || !validAvatar(profile.avatar))
+	if (profile.name.trimmed().isEmpty()
+		|| profile.name.trimmed().compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0
+		|| profile.name.contains(QChar::Null) || profile.bio.contains(QChar::Null) || profile.bio.size() > 5000
+		|| (!profile.banner.isEmpty() && !ServerAvatar::validProfileBanner(profile.banner))
+		|| password.contains(QChar::Null) || !CertWizard::validateCert(profile.certificate)
+		|| !validAvatar(profile.avatar))
 		return {};
 	// Leave the wizard's private-key bag, chain, and localKeyID intact. Only
 	// replace the certificate safe, keeping the new attribute inside it.
@@ -110,6 +123,7 @@ QByteArray ProfileArchive::encode(const LocalProfile &profile, const QString &pa
 	const auto payload = QJsonDocument(QJsonObject{ { "version", 1 },
 													{ "name", profile.name },
 													{ "bio", profile.bio },
+													{ "banner", QString::fromLatin1(profile.banner.toBase64()) },
 													{ "avatar", QString::fromLatin1(profile.avatar.toBase64()) } })
 							 .toJson(QJsonDocument::Compact);
 	for (int i = 0; i < sk_PKCS7_num(safes.get()); ++i) {

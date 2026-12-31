@@ -5,8 +5,14 @@
 
 #include "CustomElements.h"
 #include "ChatImages.h"
+#include "ProfileCard.h"
+#include "UserModel.h"
 #include "widgets/ResponsiveImageDialog.h"
+#include <QHelpEvent>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QTextBlock>
+#include <QTextFrame>
 
 #include "ClientUser.h"
 #include "Log.h"
@@ -25,8 +31,69 @@
 
 using namespace mumble;
 
+namespace {
+class ChatProfileFilter final : public QObject {
+public:
+	explicit ChatProfileFilter(LogTextBrowser *chat) : QObject(chat), browser(chat) {
+		chat->viewport()->installEventFilter(this);
+	}
+
+private:
+	LogTextBrowser *browser;
+	bool eventFilter(QObject *, QEvent *event) override {
+		const bool hover = event->type() == QEvent::ToolTip;
+		if (!hover
+			&& (event->type() != QEvent::MouseButtonRelease
+				|| static_cast< QMouseEvent * >(event)->button() != Qt::LeftButton
+				|| browser->textCursor().hasSelection()))
+			return false;
+		const auto pos = hover ? static_cast< QHelpEvent * >(event)->pos() : static_cast< QMouseEvent * >(event)->pos();
+		if (pos.x() > 40 || !Global::get().mw)
+			return false;
+		auto *frame = browser->cursorForPosition(QPoint(46, pos.y())).currentFrame();
+		if (!frame || !frame->frameFormat().hasProperty(QTextFormat::UserProperty))
+			return false;
+		const auto format = frame->frameFormat();
+		const auto origin = browser->document()->documentLayout()->frameBoundingRect(frame).topLeft().toPoint()
+							- QPoint(browser->horizontalScrollBar()->value(), browser->verticalScrollBar()->value());
+		const int side = format.leftMargin() > 36 ? 32 : 20;
+		if (!QRect(origin + QPoint(2, 3), QSize(side, side)).contains(pos))
+			return false;
+		auto *user = ClientUser::get(format.property(QTextFormat::UserProperty + 1).toUInt());
+		if (!user || user->qsName != format.property(QTextFormat::UserProperty + 2).toString())
+			return false;
+		return ProfileCard::display(browser->viewport(), Global::get().mw->pmModel->index(user), user,
+									browser->viewport()->mapToGlobal(pos), !hover);
+	}
+};
+} // namespace
+
 LogTextBrowser::LogTextBrowser(QWidget *p) : QTextBrowser(p) {
 	viewport()->setMouseTracking(true);
+	new ChatProfileFilter(this);
+}
+
+void LogTextBrowser::paintEvent(QPaintEvent *event) {
+	QTextBrowser::paintEvent(event);
+	// Keep portraits out of copied text and rich message attachments. Their
+	// lifetime follows the log frame, including clear and history trimming.
+	QPainter painter(viewport());
+	painter.setRenderHint(QPainter::SmoothPixmapTransform);
+	auto *layout = document()->documentLayout();
+	const QPoint offset(horizontalScrollBar()->value(), verticalScrollBar()->value());
+	const auto first = cursorForPosition(QPoint(0, 0)).block();
+	const int end    = cursorForPosition(viewport()->rect().bottomRight()).block().position();
+	for (auto block = first; block.isValid() && block.position() <= end; block = block.next()) {
+		auto *frame = QTextCursor(block).currentFrame();
+		if (!frame || frame->firstPosition() != block.position())
+			continue;
+		const auto picture = frame->frameFormat().property(QTextFormat::UserProperty).value< QPixmap >();
+		if (picture.isNull())
+			continue;
+		const auto origin = layout->frameBoundingRect(frame).topLeft().toPoint() - offset;
+		const int side    = frame->frameFormat().leftMargin() > 36 ? 32 : 20;
+		painter.drawPixmap(QRect(origin + QPoint(2, 3), QSize(side, side)), picture);
+	}
 }
 
 void LogTextBrowser::mouseMoveEvent(QMouseEvent *event) {

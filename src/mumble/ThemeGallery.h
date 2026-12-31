@@ -7,36 +7,46 @@
 #define MUMBLE_MUMBLE_THEMEGALLERY_H_
 
 #include <QListWidget>
-#include <QScrollBar>
-#include <QWheelEvent>
+#include <QResizeEvent>
 
 class ThemeGallery : public QListWidget {
 public:
 	explicit ThemeGallery(QWidget *parent = nullptr) : QListWidget(parent) {
 		setViewMode(QListView::IconMode);
 		setFlow(QListView::LeftToRight);
-		setWrapping(false);
+		setWrapping(true);
 		setMovement(QListView::Static);
 		setResizeMode(QListView::Adjust);
-		setIconSize(QSize(136, 83));
-		setGridSize(QSize(166, 96 + 2 * fontMetrics().height()));
-		setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-		setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 		setWordWrap(true);
-		setFixedHeight(gridSize().height() + horizontalScrollBar()->sizeHint().height() + 8);
+		setFixedHeight(2 * (108 + 2 * fontMetrics().height()) + 8);
+	}
+
+	bool filter(const QString &query) {
+		const auto text = query.trimmed();
+		bool found = false;
+		for (int i = 0; i < count(); ++i) {
+			const bool match = item(i)->text().contains(text, Qt::CaseInsensitive);
+			item(i)->setHidden(!match);
+			found |= match;
+		}
+		if (currentItem() && !currentItem()->isHidden())
+			scrollToItem(currentItem(), PositionAtCenter);
+		else
+			scrollToTop();
+		return found;
 	}
 
 protected:
-	void wheelEvent(QWheelEvent *event) override {
-		const int delta =
-			event->pixelDelta().y() ? event->pixelDelta().y() : event->angleDelta().y() * gridSize().width() / 120;
-		if (delta && !event->angleDelta().x() && horizontalScrollBar()->maximum() > 0) {
-			auto *bar = horizontalScrollBar();
-			bar->setValue(bar->value() - delta);
-			event->accept();
-			return;
-		}
-		QListWidget::wheelEvent(event);
+	void resizeEvent(QResizeEvent *event) override {
+		const int available = qMax(1, viewport()->width());
+		const int columns = qMax(1, available / 150);
+		const int cell = qMax(1, (available - 4) / columns);
+		const int image = qBound(1, cell - 18, 162);
+		setIconSize(QSize(image, image * 11 / 18));
+		setGridSize(QSize(cell, iconSize().height() + 10 + 2 * fontMetrics().height()));
+		QListWidget::resizeEvent(event);
 	}
 };
 

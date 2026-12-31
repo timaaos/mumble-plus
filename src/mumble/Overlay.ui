@@ -32,7 +32,7 @@
            <verstretch>0</verstretch>
           </sizepolicy>
          </property>
-         <layout class="QHBoxLayout" name="horizontalLayout_9" stretch="0,0">
+         <layout class="QVBoxLayout" name="horizontalLayout_9">
           <property name="spacing">
            <number>6</number>
           </property>
@@ -58,7 +58,7 @@
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_15">
              <item>
-              <widget class="QCheckBox" name="qcbEnable">
+              <widget class="SettingsSwitch" name="qcbEnable">
                <property name="toolTip">
                 <string>Enable overlay.</string>
                </property>
@@ -141,7 +141,7 @@
                 <enum>QLayout::SetDefaultConstraint</enum>
                </property>
                <item>
-                <widget class="QCheckBox" name="qcbShowFps">
+                <widget class="SettingsSwitch" name="qcbShowFps">
                  <property name="toolTip">
                   <string>Display a frame counter in the overlay</string>
                  </property>
@@ -151,7 +151,7 @@
                 </widget>
                </item>
                <item>
-                <widget class="QCheckBox" name="qcbShowTime">
+                <widget class="SettingsSwitch" name="qcbShowTime">
                  <property name="toolTip">
                   <string>Display a clock in the overlay showing the current local time (system time).</string>
                  </property>
@@ -345,7 +345,7 @@
             </widget>
            </item>
            <item>
-            <layout class="QHBoxLayout" name="horizontalLayout">
+            <layout class="QVBoxLayout" name="horizontalLayout">
              <item>
               <widget class="QWidget" name="qwLaunchers" native="true">
                <layout class="QVBoxLayout" name="qvblLaunchers">
@@ -703,6 +703,11 @@ To upgrade these files to their latest versions, click the button below.</string
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SettingsSwitch</class>
+   <extends>QCheckBox</extends>
+   <header>SettingsSwitch.h</header>
+  </customwidget>
   <customwidget>
    <class>PathListWidget</class>
    <extends>QListWidget</extends>

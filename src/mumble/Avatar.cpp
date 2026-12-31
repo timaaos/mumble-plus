@@ -4,6 +4,8 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "Avatar.h"
+#include "../ServerAvatar.h"
+#include "EditorPanel.h"
 #include "SkinColors.h"
 
 #include <QDialog>
@@ -154,8 +156,8 @@ QIcon Avatar::frame(bool speaking) {
 namespace {
 class CropPreview : public QWidget {
 public:
-	explicit CropPreview(const QImage &image) : m_image(image) {
-		setFixedSize(Avatar::Side, Avatar::Side);
+	explicit CropPreview(const QImage &image, int aspect = 1) : m_image(image), m_aspect(aspect) {
+		setFixedSize(aspect == 1 ? QSize(Avatar::Side, Avatar::Side) : QSize(300, 100));
 		setCursor(Qt::OpenHandCursor);
 		setZoom(100);
 	}
@@ -165,9 +167,9 @@ public:
 	}
 	QRect crop;
 	void setZoom(int zoom) {
-		const int side      = qMax(1, qMin(m_image.width(), m_image.height()) * 100 / zoom);
+		const int side      = qMax(1, qMin(m_image.width() / m_aspect, m_image.height()) * 100 / zoom);
 		const QPoint center = crop.isEmpty() ? m_image.rect().center() : crop.center();
-		crop.setSize(QSize(side, side));
+		crop.setSize(QSize(side * m_aspect, side));
 		crop.moveCenter(center);
 		moveCrop(crop.topLeft());
 	}
@@ -193,6 +195,7 @@ protected:
 
 private:
 	QImage m_image;
+	int m_aspect;
 	QPointF m_start;
 	QPoint m_origin;
 	void moveCrop(QPoint position) {
@@ -444,4 +447,53 @@ QByteArray Avatar::edit(QWidget *parent, const QString &path, unsigned int serve
 	layout.addWidget(&status);
 	layout.addWidget(&buttons);
 	return dialog.exec() == QDialog::Accepted ? result : QByteArray();
+}
+
+QByteArray Avatar::editBanner(QWidget *parent, const QString &path) {
+	QImageReader reader(path);
+	reader.setAutoTransform(true);
+	const auto size = reader.size();
+	if (size.isEmpty() || size.width() > 8192 || size.height() > 8192 || size.width() * size.height() > 32000000)
+		return {};
+	const auto photo = reader.read();
+	if (photo.width() < 3)
+		return {};
+	QDialog dialog(parent);
+	auto *layout = new QVBoxLayout(&dialog);
+	layout->setContentsMargins(20, 20, 20, 16);
+	layout->setSpacing(14);
+	auto *instructions = new QLabel(tr("Drag to position your picture. Use the slider to zoom."));
+	instructions->setWordWrap(true);
+	layout->addWidget(instructions);
+	auto *preview = new CropPreview(photo, 3);
+	layout->addWidget(preview, 0, Qt::AlignCenter);
+	auto *zoom = new QSlider(Qt::Horizontal);
+	zoom->setRange(100, 400);
+	zoom->setAccessibleName(tr("Zoom"));
+	connect(zoom, &QSlider::valueChanged, preview, &CropPreview::setZoom);
+	layout->addWidget(zoom);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("primarySave"));
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	layout->addWidget(buttons);
+	if (EditorPanel::run(&dialog, parent, zoom, QStringLiteral("bannerCrop")) != QDialog::Accepted)
+		return {};
+	// Render into a fresh image so camera/location metadata never enters the shared PNG.
+	QImage image(300, 100, QImage::Format_RGB32);
+	image.fill(Qt::black);
+	QPainter painter(&image);
+	painter.setRenderHint(QPainter::SmoothPixmapTransform);
+	painter.drawImage(image.rect(), photo, preview->crop);
+	painter.end();
+	QByteArray bytes;
+	QBuffer out(&bytes);
+	out.open(QIODevice::WriteOnly);
+	image.save(&out, "PNG");
+	if (bytes.size() > ServerAvatar::MaxProfileBanner) {
+		bytes.clear();
+		out.seek(0);
+		image.convertToFormat(QImage::Format_Indexed8).save(&out, "PNG");
+	}
+	return ServerAvatar::validProfileBanner(bytes) ? bytes : QByteArray();
 }

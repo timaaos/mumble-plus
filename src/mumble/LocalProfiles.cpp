@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "LocalProfiles.h"
+#include "../ServerAvatar.h"
 #include "Avatar.h"
 #include "Cert.h"
 #include <QCryptographicHash>
@@ -72,6 +73,9 @@ LocalProfiles LocalProfiles::load() {
 		LocalProfile p;
 		p.id     = item.value("id").toString();
 		p.name   = item.value("name").toString();
+		p.banner = QByteArray::fromBase64(item.value("banner").toString().toLatin1());
+		if (!ServerAvatar::validProfileBanner(p.banner))
+			p.banner.clear();
 		p.bio    = item.value("bio").toString();
 		p.avatar = QByteArray::fromBase64(item.value("avatar").toString().toLatin1());
 		if (!item.value("id").isString() || ids.contains(p.id) || p.name.trimmed().isEmpty()
@@ -112,6 +116,7 @@ bool LocalProfiles::save() const {
 		if (p.name.trimmed().isEmpty() || p.name.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0)
 			return false;
 		QJsonObject item{
+			{ "banner", QString::fromLatin1(p.banner.toBase64()) },
 			{ "id", p.id }, { "name", p.name }, { "bio", p.bio }, { "avatar", QString::fromLatin1(p.avatar.toBase64()) }
 		};
 		if (!p.original()) {

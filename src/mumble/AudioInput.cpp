@@ -282,7 +282,8 @@ AudioInput::AudioInput()
 	pfMicInput = pfEchoInput = nullptr;
 
 	iBitrate    = 0;
-	dPeakSignal = dPeakSpeaker = dPeakMic = dPeakCleanMic = 0.0;
+	dPeakSignal = dPeakSpeaker = dPeakMic = 0.0;
+	dPeakCleanMic = -96.0f; // Silence until the first processed microphone frame.
 
 	if (Global::get().uiSession) {
 		setMaxBandwidth(Global::get().iMaxBandwidth);

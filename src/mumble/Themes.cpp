@@ -25,7 +25,8 @@ extern void setDarkAppearance();
 extern void resetAppearanceToSystem();
 #endif
 
-std::optional< ThemeInfo::StyleInfo > Themes::getThemeStyle(const Settings &settings, bool darkMode) {
+std::optional< ThemeInfo::StyleInfo > Themes::getThemeStyle(const Settings &settings, bool darkMode,
+														const ThemeMap &themes) {
 	QString themeStyleName = darkMode ? settings.themeDarkStyleName : settings.themeStyleName;
 	QString themeName      = darkMode ? settings.themeDarkName : settings.themeName;
 
@@ -35,8 +36,7 @@ std::optional< ThemeInfo::StyleInfo > Themes::getThemeStyle(const Settings &sett
 		themeStyleName = darkMode ? QStringLiteral("Dark") : QStringLiteral("Lite");
 	}
 
-	const ThemeMap themes = getThemes();
-	auto themeIt          = themes.find(themeName);
+	auto themeIt = themes.find(themeName);
 	if (themeIt == themes.end()) {
 		qWarning() << "Could not find configured theme" << themeName;
 		return std::nullopt;
@@ -162,7 +162,15 @@ void Themes::setTheme(QString &themeQss, QStringList &skinPaths) {
 		qWarning("Themes: allowing user stylesheet at '%s' to override the stylesheet", qPrintable(userStylesheetFn));
 	}
 
-	qApp->setStyleSheet(themeQss + QLatin1String("\n") + userStylesheetContent);
+	const auto menus = QStringLiteral(
+		"\nQMenu { padding:5px 0; border-radius:9px; }"
+		"QMenu::item { padding:7px 22px 7px 12px; margin:0 4px; border-radius:6px; }"
+		"QMenu::separator {height:1px; margin:4px 10px;}"
+		"QMenuBar::item {border-radius:6px;}"
+		"QMenu#profileSwitcher {icon-size:28px;}"
+		"QMenu#profileSwitcher::item {padding:9px 20px 9px 12px;}"
+		"QMenu#profileSwitcher::icon {left:7px;}\n");
+	qApp->setStyleSheet(themeQss + menus + userStylesheetContent);
 }
 
 bool Themes::apply() {

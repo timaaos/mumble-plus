@@ -69,6 +69,7 @@ public:
 	CodecPreview(QVideoSink &sink, QAction &action, QObject *parent, int fps, int bitrate, QSize limit, bool screenShare = false,
 				 std::function< void(CodecPreview &, QSize, const VideoEncoder::Packet &) > output = {})
 		: QObject(parent), m_sink(sink), m_action(action), m_fps(fps), m_bitrate(bitrate), m_limit(limit), m_screenShare(screenShare), m_output(std::move(output)) {
+		m_timer.setTimerType(Qt::PreciseTimer);
 		m_timer.setInterval(1000 / fps);
 		m_recovery.setInterval(10000);
 		connect(&m_recovery, &QTimer::timeout, this, [this]() {
@@ -125,9 +126,11 @@ public:
 		connect(&m_timer, &QTimer::timeout, this, &CodecPreview::encodeLatest);
 	}
 
-	void setBitrate(int bitrate) {
-		if (m_bitrate.target() == bitrate)
+	void setProfile(int fps, int bitrate) {
+		if (m_fps == fps && m_bitrate.target() == bitrate)
 			return;
+		m_fps = fps;
+		m_timer.setInterval(1000 / fps);
 		m_recovery.stop();
 		m_bitrate.reset(bitrate);
 		refresh(m_timer.isActive());
@@ -498,10 +501,11 @@ QImage VideoSurface::thumbnail() const {
 	return streamThumbnail(m_image);
 }
 
-VideoSurface::VideoSurface(QWidget *parent) : QWidget(parent) {
+VideoSurface::VideoSurface(QWidget *parent, bool remote) : QWidget(parent) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
 	m_refresh.setSingleShot(true);
-	m_refresh.setInterval(33);
+	// Remote frames are already paced by the decoder. Throttle raw local capture only.
+	m_refresh.setInterval(remote ? 0 : 33);
 	connect(&m_refresh, &QTimer::timeout, this, &VideoSurface::renderLatest);
 	connect(&m_sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
 		m_pending = frame.isValid();
@@ -771,7 +775,8 @@ VideoPreview::VideoPreview(QWidget *parent)
 			if (!enabled && action->toolTip() == tr("VP8 encoder unavailable"))
 				(camera ? m_cameraStatus : m_status).setText(tr("VP8 encoder unavailable"));
 		});
-		auto *encoder = new CodecPreview(sink, *action, this, camera ? 15 : 10, camera ? 300000 : 1200000,
+		auto *encoder = new CodecPreview(sink, *action, this, camera ? 15 : VideoLimits::ScreenFps,
+						 camera ? 300000 : VideoLimits::ScreenBitrate,
 						 camera ? QSize(640, 360) : QSize(1280, 720), !camera,
 						 [this, &share, camera](CodecPreview &codec, QSize size, const VideoEncoder::Packet &packet) {
 			// Leave space for fragment headers within the relay burst limits.
@@ -804,7 +809,12 @@ VideoPreview::VideoPreview(QWidget *parent)
 		connect(this, &VideoPreview::transportChanged, encoder, [encoder, camera](bool source, bool tcp) {
 			if (source != camera)
 				return;
-			encoder->setBitrate(camera ? (tcp ? 180000 : 300000) : (tcp ? 480000 : 1200000));
+			if (camera)
+				encoder->setProfile(15, tcp ? 180000 : 300000);
+			else if (tcp)
+				encoder->setProfile(VideoLimits::TcpScreenFps, VideoLimits::TcpScreenBitrate);
+			else
+				encoder->setProfile(VideoLimits::ScreenFps, VideoLimits::ScreenBitrate);
 		});
 		connect(this, &VideoPreview::publicationDropped, encoder, [encoder, camera](bool source) {
 			if (source == camera)
@@ -822,7 +832,7 @@ VideoPreview::VideoPreview(QWidget *parent)
 	auto *codec = new QAction(tr("Test VP8 locally"), this);
 	codec->setObjectName(QStringLiteral("testCodec"));
 	codec->setCheckable(true);
-	new CodecPreview(*m_video.videoSink(), *codec, this, 10, 1200000, QSize(1280, 720));
+	new CodecPreview(*m_video.videoSink(), *codec, this, VideoLimits::ScreenFps, VideoLimits::ScreenBitrate, QSize(1280, 720));
 	new CodecPreview(*m_cameraVideo.videoSink(), *codec, this, 15, 300000, QSize(640, 360));
 #endif
 	m_cameraSession.setObjectName(QStringLiteral("CameraCaptureSession"));
@@ -1086,7 +1096,7 @@ VideoSurface *VideoPreview::addRemoteVideo(const QString &title, QAction *action
 	auto *layout = new QGridLayout(pane);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(2);
-	auto *video = new VideoSurface(pane);
+	auto *video = new VideoSurface(pane, true);
 	video->setProperty("cameraFeed", camera);
 	video->setMinimumSize(0, 0);
 	video->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);

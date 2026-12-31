@@ -122,6 +122,9 @@ protected:
 public:
 	enum State { Rejected, Connected, Authenticating, Authenticated };
 	std::atomic< State > sState;
+	bool profileBanners = false;
+	QByteArray profileBanner;
+	LeakyBucket bannerUpdates{ 1, 2 };
 	std::atomic_bool screenAudio{ false };
 	std::atomic_bool videoControl{ false };
 	std::atomic_bool videoTcpOnly{ false };

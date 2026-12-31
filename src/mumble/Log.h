@@ -157,7 +157,7 @@ public slots:
 	// We have to explicitly use Log::MsgType and not only MsgType in order to be able to use QMetaObject::invokeMethod
 	// with this function.
 	void log(Log::MsgType mt, const QString &console, const QString &terse = QString(), bool ownMessage = false,
-			 const QString &overrideTTS = QString(), bool ignoreTTS = false);
+			 const QString &overrideTTS = QString(), bool ignoreTTS = false, unsigned int senderSession = 0, qint64 channelId = -1);
 	/// Logs LogMessages that have been deferred so far
 	void processDeferredLogs();
 

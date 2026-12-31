@@ -3,9 +3,11 @@
 // that can be found in the LICENSE file at the root of the
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
+#include "ConnectDialog.h"
+#include "EditorPanel.h"
 #include "LocalProfiles.h"
 #include "PanelStyle.h"
-#include "ConnectDialog.h"
+#include "WidgetMotion.h"
 
 #ifdef USE_ZEROCONF
 #	include "Zeroconf.h"
@@ -904,6 +906,18 @@ void ConnectDialogEdit::init() {
 	bCustomLabel = false;
 
 	qwInlineNotice->hide();
+	auto *title = new QLabel(windowTitle(), this);
+	title->setStyleSheet(QStringLiteral("font-size:18px; font-weight:bold; padding-bottom:8px;"));
+	gridLayout->setContentsMargins(22, 20, 22, 16);
+	gridLayout->setSpacing(10);
+	gridLayout->addWidget(title, 0, 0, 1, 2);
+	for (auto *field : { qleServer, qlePort, qleName }) {
+		field->setMinimumHeight(36);
+		field->setMinimumWidth(0);
+	}
+	qliPort->setText(tr("&Port"));
+	qdbbButtonBox->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("primarySave"));
+	qdbbButtonBox->button(QDialogButtonBox::Ok)->setText(tr("Save"));
 
 	qlePort->setValidator(new QIntValidator(1, 65535, qlePort));
 	qlePort->setText(QString::number(mumble::DEFAULT_PORT));
@@ -1224,9 +1238,15 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		qleSearchServername->setParent(this);
 		qleSearchServername->setClearButtonEnabled(true);
 		qleSearchServername->setPlaceholderText(tr("Search servers"));
-		qleSearchServername->setMinimumHeight(30);
+		qleSearchServername->setMinimumHeight(36);
+		qleSearchServername->setStyleSheet(QStringLiteral(
+			"QLineEdit {background:palette(base); border:none; border-radius:10px; min-height:36px; padding:0 12px;}"));
 		list->addWidget(qleSearchServername);
 		qtwServers->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+		qtwServers->setAnimated(style()->styleHint(QStyle::SH_Widget_Animate));
+		new WidgetMotion::WheelScroll(qtwServers);
+		new WidgetMotion::ControlFeedback(qtwServers->viewport(), qtwServers);
+		new WidgetMotion::FocusLine(qleSearchServername);
 		qtwServers->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 		list->addWidget(qtwServers, 1);
 		auto *heading = new QLabel(tr("Servers"), this);
@@ -1280,11 +1300,27 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		more->setMenu(options);
 		more->setEnabled(connectButton()->isEnabled());
 		m_details->more = more;
-		more->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+		more->setFixedSize(36, 34);
+		more->setCursor(Qt::PointingHandCursor);
+		more->setStyleSheet(
+			QStringLiteral("QToolButton {padding:0; margin:0; border:none; border-radius:8px; background:transparent;}"
+						   "QToolButton:hover,QToolButton:pressed {background:palette(button);} "
+						   "QToolButton::menu-indicator { image: none; width: 0; }"));
 		join->addWidget(more);
 		actions->addLayout(join);
 		qpbEdit->setVisible(!Global::get().s.disableConnectDialogEditing);
 		connectButton()->setObjectName(QStringLiteral("connectToServer"));
+		const auto actionStyle = QStringLiteral(
+			"QPushButton {background:palette(button); color:palette(button-text); border:1px solid transparent;"
+			"border-radius:9px; padding:7px 12px;}"
+			"QPushButton#addServer:enabled, QPushButton#connectToServer:enabled {background:palette(highlight);"
+			"color:palette(highlighted-text); font-weight:600;}"
+			"QPushButton:focus {border-color:palette(text);}"
+			"QPushButton:disabled {background:palette(window); color:palette(button-text);}");
+		for (auto *button : { qpbAdd, qpbEdit, connectButton() }) {
+			button->setStyleSheet(actionStyle);
+			button->setCursor(Qt::PointingHandCursor);
+		}
 		connectButton()->show();
 		connectButton()->setDefault(true);
 		connect(connectButton(), &QPushButton::clicked, this, &ConnectDialog::accept);
@@ -1498,7 +1534,9 @@ void ConnectDialog::on_qaFavoriteAdd_triggered() {
 void ConnectDialog::on_qaFavoriteAddNew_triggered() {
 	ConnectDialogEdit *cde = new ConnectDialogEdit(this);
 
-	if (cde->exec() == QDialog::Accepted) {
+	if (EditorPanel::run(cde, window(), cde->findChild< QLineEdit * >(QStringLiteral("qleServer")),
+						 QStringLiteral("serverEditorShade"))
+		== QDialog::Accepted) {
 		ServerItem *si = new ServerItem(cde->qsName, cde->qsHostname, cde->usPort, cde->qsUsername, cde->qsPassword);
 		qlItems << si;
 		qtwServers->siFavorite->addServerItem(si);
@@ -1525,7 +1563,9 @@ void ConnectDialog::on_qaFavoriteEdit_triggered() {
 #endif
 	ConnectDialogEdit *cde = new ConnectDialogEdit(this, si->qsName, host, si->qsUsername, si->usPort, si->qsPassword);
 
-	if (cde->exec() == QDialog::Accepted) {
+	if (EditorPanel::run(cde, window(), cde->findChild< QLineEdit * >(QStringLiteral("qleServer")),
+						 QStringLiteral("serverEditorShade"))
+		== QDialog::Accepted) {
 		si->qsName     = cde->qsName;
 		si->qsUsername = cde->qsUsername;
 		si->qsPassword = cde->qsPassword;

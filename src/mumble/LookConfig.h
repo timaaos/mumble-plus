@@ -13,8 +13,6 @@
 
 #include "ui_LookConfig.h"
 
-#include <optional>
-
 class QFileSystemWatcher;
 class QTimer;
 
@@ -28,6 +26,7 @@ public:
 	/// The unique name of this ConfigWidget
 	static const QString name;
 	LookConfig(Settings &st);
+	void populateLanguages();
 	virtual QString title() const Q_DECL_OVERRIDE;
 	virtual const QString &getName() const Q_DECL_OVERRIDE;
 	virtual QIcon icon() const Q_DECL_OVERRIDE;
@@ -48,8 +47,12 @@ public slots:
 	void qbBackgroundColor_clicked();
 
 private:
+	void showEvent(QShowEvent *event) override;
+	void filterThemes();
+	bool m_languagesLoaded = false;
+
 	/// Populate both theme galleries
-	void reloadThemes();
+	void reloadThemes(const ThemeMap &themes);
 
 	/// Timer to prevent change event floods from triggering theme reloads
 	QTimer *m_themeDirectoryDebouncer;

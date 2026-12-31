@@ -30,7 +30,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="1">
+      <item row="1" column="0">
        <widget class="MUComboBox" name="qcbSystem">
         <property name="sizePolicy">
          <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
@@ -49,23 +49,8 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="2">
-       <spacer>
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="sizeType">
-         <enum>QSizePolicy::Maximum</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>24</width>
-          <height>16</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item row="0" column="3">
+
+      <item row="2" column="0">
        <widget class="QLabel" name="qliDevice">
         <property name="text">
          <string>Device</string>
@@ -75,7 +60,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="4">
+      <item row="3" column="0">
        <widget class="MUComboBox" name="qcbDevice">
         <property name="sizePolicy">
          <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
@@ -100,8 +85,8 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="1">
-       <widget class="QCheckBox" name="qcbExclusive">
+      <item row="4" column="0">
+       <widget class="SettingsSwitch" name="qcbExclusive">
         <property name="enabled">
          <bool>true</bool>
         </property>
@@ -131,14 +116,14 @@
       <string>Audio Output</string>
      </property>
      <layout class="QGridLayout" name="gridLayout">
-      <item row="1" column="2">
+      <item row="2" column="1">
        <widget class="QLabel" name="qlVolume">
         <property name="text">
          <string notr="true">vol</string>
         </property>
        </widget>
       </item>
-      <item row="2" column="1">
+      <item row="5" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsDelay">
         <property name="toolTip">
          <string>Amount of data to buffer</string>
@@ -163,7 +148,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="2">
+      <item row="0" column="1">
        <widget class="QLabel" name="qlJitter">
         <property name="minimumSize">
          <size>
@@ -176,7 +161,7 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="0">
+      <item row="4" column="0">
        <widget class="QLabel" name="qliDelay">
         <property name="text">
          <string>Output Delay</string>
@@ -186,7 +171,7 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="1">
+      <item row="3" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsVolume">
         <property name="toolTip">
          <string>Volume of incoming speech</string>
@@ -211,7 +196,7 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="0">
+      <item row="2" column="0">
        <widget class="QLabel" name="qliVolume">
         <property name="text">
          <string>Volume</string>
@@ -221,14 +206,14 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="2">
+      <item row="4" column="1">
        <widget class="QLabel" name="qlDelay">
         <property name="text">
          <string notr="true">od</string>
         </property>
        </widget>
       </item>
-      <item row="0" column="1">
+      <item row="1" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsJitter">
         <property name="toolTip">
          <string>Safety margin for jitter buffer</string>
@@ -275,8 +260,8 @@
       <string>Attenuation</string>
      </property>
      <layout class="QGridLayout" name="gridLayout_4">
-      <item row="8" column="0" colspan="3">
-       <widget class="QCheckBox" name="qcbOnlyAttenuateSameOutput">
+      <item row="7" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbOnlyAttenuateSameOutput">
         <property name="toolTip">
          <string>If checked, Mumble will only attenuate applications that are using the same output source as Mumble</string>
         </property>
@@ -288,7 +273,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="1">
+      <item row="1" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsOtherVolume">
         <property name="toolTip">
          <string>Attenuation of other applications during speech</string>
@@ -316,8 +301,8 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="1">
-       <layout class="QHBoxLayout" name="horizontalLayout_2">
+      <item row="2" column="0" colspan="2">
+       <layout class="QVBoxLayout" name="horizontalLayout_2">
         <item>
          <spacer name="horizontalSpacer">
           <property name="orientation">
@@ -335,7 +320,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QCheckBox" name="qcbAttenuateOthers">
+         <widget class="SettingsSwitch" name="qcbAttenuateOthers">
           <property name="toolTip">
            <string>If checked Mumble lowers the volume of other applications while other users talk</string>
           </property>
@@ -364,7 +349,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QCheckBox" name="qcbAttenuateOthersOnTalk">
+         <widget class="SettingsSwitch" name="qcbAttenuateOthersOnTalk">
           <property name="toolTip">
            <string>If checked Mumble lowers the volume of other applications while you talk</string>
           </property>
@@ -391,7 +376,7 @@
         </item>
        </layout>
       </item>
-      <item row="0" column="0" rowspan="3">
+      <item row="0" column="0">
        <widget class="QLabel" name="qliOtherVolume">
         <property name="text">
          <string>Attenuate applications by...</string>
@@ -407,8 +392,8 @@
         </property>
        </widget>
       </item>
-      <item row="7" column="0" colspan="3">
-       <widget class="QCheckBox" name="qcbAttenuateUsersOnPrioritySpeak">
+      <item row="6" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbAttenuateUsersOnPrioritySpeak">
         <property name="toolTip">
          <string>If checked Mumble lowers the volume of other users while you talk if you have the &quot;Priority Speaker&quot; status.</string>
         </property>
@@ -420,15 +405,15 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="2">
+      <item row="0" column="1">
        <widget class="QLabel" name="qlOtherVolume">
         <property name="text">
          <string notr="true">at</string>
         </property>
        </widget>
       </item>
-      <item row="9" column="0" colspan="3">
-       <widget class="QCheckBox" name="qcbAttenuateLoopbacks">
+      <item row="8" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbAttenuateLoopbacks">
         <property name="toolTip">
          <string>If checked, PulseAudio loopback modules will be attenuated</string>
         </property>
@@ -440,7 +425,7 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="1">
+      <item row="4" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsListenerAttenuation">
         <property name="maximum">
          <number>100</number>
@@ -450,15 +435,15 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="2">
+      <item row="3" column="1">
        <widget class="QLabel" name="qlListenerAttenuation">
         <property name="text">
          <string>at</string>
         </property>
        </widget>
       </item>
-      <item row="4" column="1">
-       <layout class="QHBoxLayout" name="horizontalLayout">
+      <item row="5" column="0" colspan="2">
+       <layout class="QVBoxLayout" name="horizontalLayout">
         <item>
          <spacer name="horizontalSpacer_4">
           <property name="orientation">
@@ -523,7 +508,7 @@
         </item>
        </layout>
       </item>
-      <item row="3" column="0" rowspan="2">
+      <item row="3" column="0">
        <widget class="QLabel" name="qliListenerAttenuation">
         <property name="text">
          <string>Attenuate listeners by...</string>
@@ -548,8 +533,8 @@
       <string>Positional Audio</string>
      </property>
      <layout class="QGridLayout" name="gridLayout_2">
-      <item row="0" column="2">
-       <widget class="QCheckBox" name="qcbHeadphones">
+      <item row="1" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbHeadphones">
         <property name="toolTip">
          <string>The connected &quot;speakers&quot; are actually headphones</string>
         </property>
@@ -561,7 +546,7 @@
         </property>
        </widget>
       </item>
-      <item row="7" column="2">
+      <item row="7" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsMinimumVolume">
         <property name="toolTip">
          <string/>
@@ -577,7 +562,7 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="2">
+      <item row="3" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsMinDistance">
         <property name="toolTip">
          <string/>
@@ -596,7 +581,7 @@
         </property>
        </widget>
       </item>
-      <item row="6" column="2">
+      <item row="5" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsMaxDistance">
         <property name="toolTip">
          <string/>
@@ -612,21 +597,21 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="1">
-       <widget class="QCheckBox" name="qcbPositional">
+      <item row="0" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbPositional">
         <property name="text">
          <string>Enable</string>
         </property>
        </widget>
       </item>
-      <item row="8" column="3">
+      <item row="8" column="1">
        <widget class="QSpinBox" name="qsbBloom">
         <property name="suffix">
          <string> %</string>
         </property>
        </widget>
       </item>
-      <item row="6" column="1">
+      <item row="4" column="0">
        <widget class="QLabel" name="qlMaxDistance">
         <property name="text">
          <string>Maximum Distance</string>
@@ -636,14 +621,14 @@
         </property>
        </widget>
       </item>
-      <item row="7" column="3">
+      <item row="6" column="1">
        <widget class="QSpinBox" name="qsbMinimumVolume">
         <property name="suffix">
          <string> %</string>
         </property>
        </widget>
       </item>
-      <item row="8" column="2">
+      <item row="9" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsBloom">
         <property name="toolTip">
          <string>Factor for sound volume increase</string>
@@ -659,7 +644,7 @@
         </property>
        </widget>
       </item>
-      <item row="8" column="1">
+      <item row="8" column="0">
        <widget class="QLabel" name="qlBloom">
         <property name="text">
          <string>Bloom</string>
@@ -669,7 +654,7 @@
         </property>
        </widget>
       </item>
-      <item row="6" column="3">
+      <item row="4" column="1">
        <widget class="QDoubleSpinBox" name="qsbMaximumDistance">
         <property name="suffix">
          <string> m</string>
@@ -679,7 +664,7 @@
         </property>
        </widget>
       </item>
-      <item row="7" column="1">
+      <item row="6" column="0">
        <widget class="QLabel" name="qlMinimumVolume">
         <property name="text">
          <string>Minimum Volume</string>
@@ -689,7 +674,7 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="1">
+      <item row="2" column="0">
        <widget class="QLabel" name="qlMinDistance">
         <property name="text">
          <string>Minimum Distance</string>
@@ -699,7 +684,7 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="3">
+      <item row="2" column="1">
        <widget class="QDoubleSpinBox" name="qsbMinimumDistance">
         <property name="suffix">
          <string> m</string>
@@ -718,7 +703,7 @@
       <string>Loopback Test</string>
      </property>
      <layout class="QGridLayout">
-      <item row="1" column="0">
+      <item row="2" column="0">
        <widget class="QLabel" name="qliPacketDelay">
         <property name="text">
          <string>Delay Variance</string>
@@ -728,7 +713,7 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="1">
+      <item row="3" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsPacketDelay">
         <property name="toolTip">
          <string>Variance in packet latency</string>
@@ -747,7 +732,7 @@
         </property>
        </widget>
       </item>
-      <item row="1" column="2">
+      <item row="2" column="1">
        <widget class="QLabel" name="qlPacketDelay">
         <property name="minimumSize">
          <size>
@@ -760,7 +745,7 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="0">
+      <item row="4" column="0">
        <widget class="QLabel" name="qliPacketLoss">
         <property name="text">
          <string>Packet Loss</string>
@@ -770,7 +755,7 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="1">
+      <item row="5" column="0" colspan="2">
        <widget class="SemanticSlider" name="qsPacketLoss">
         <property name="toolTip">
          <string>Packet loss for loopback mode</string>
@@ -795,7 +780,7 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="2">
+      <item row="4" column="1">
        <widget class="QLabel" name="qlPacketLoss">
         <property name="minimumSize">
          <size>
@@ -808,7 +793,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="0">
+      <item row="0" column="0" colspan="2">
        <widget class="QLabel" name="qliLoopback">
         <property name="text">
          <string>&amp;Loopback</string>
@@ -818,7 +803,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="1" colspan="2">
+      <item row="1" column="0" colspan="2">
        <widget class="MUComboBox" name="qcbLoopback">
         <property name="toolTip">
          <string>Desired loopback mode</string>
@@ -853,6 +838,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SettingsSwitch</class>
+   <extends>QCheckBox</extends>
+   <header>SettingsSwitch.h</header>
+  </customwidget>
   <customwidget>
    <class>MUComboBox</class>
    <extends>QComboBox</extends>

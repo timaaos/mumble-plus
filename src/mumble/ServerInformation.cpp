@@ -49,6 +49,12 @@ ServerInformation::ServerInformation(QWidget *parent, const QString &description
 	if (Global::get().sh && Global::get().sh->isMumblePlus)
 		header->addWidget(new QLabel(QStringLiteral("MumblePlus"), this));
 	verticalLayout_2->insertLayout(0, header);
+	if (Global::get().sh && !Global::get().sh->serverBanner.isNull()) {
+		auto *banner = new QLabel(this);
+		banner->setAlignment(Qt::AlignCenter);
+		banner->setPixmap(Global::get().sh->serverBanner.scaledToWidth(384, Qt::SmoothTransformation));
+		verticalLayout_2->insertWidget(0, banner);
+	}
 	if (!description.isEmpty()) {
 		auto *about = new QTextBrowser(this);
 		about->setDocument(new LogDocument(about));

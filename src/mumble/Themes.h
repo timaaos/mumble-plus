@@ -17,7 +17,8 @@ public:
 	static std::optional< ThemeInfo::StyleInfo > getConfiguredStyle(const Settings &settings);
 
 	/// Returns the style configured in the given settings structure
-	static std::optional< ThemeInfo::StyleInfo > getThemeStyle(const Settings &settings, bool darkMode);
+	static std::optional< ThemeInfo::StyleInfo > getThemeStyle(const Settings &settings, bool darkMode,
+		const ThemeMap &themes = getThemes());
 
 	static bool setConfiguredStyleHelper(QString &themeName, QString &themeStyleName,
 										 std::optional< ThemeInfo::StyleInfo > style);

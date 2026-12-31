@@ -10,6 +10,7 @@
 #include <QDialog>
 #include <QIcon>
 
+class QAction;
 class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
@@ -22,6 +23,8 @@ public:
 	static constexpr int Deleted = QDialog::Accepted + 1;
 	ProfileDialog(QWidget *parent, const QString &username, const QString &displayName, const QIcon &avatar,
 				  bool connected, bool html, unsigned int limit, bool firstRun = false);
+	void setBanner(const QByteArray &image);
+	QByteArray banner;
 	void setCertificateInfo(const QString &fingerprint, const QDate &expires);
 	void setUsername(const QString &name);
 	void setAvatar(const QIcon &avatar);
@@ -31,15 +34,18 @@ public:
 	QString comment() const;
 	bool descriptionChanged() const;
 	QPushButton *importBackup = nullptr;
-	QPushButton *changeAvatar;
-	QPushButton *removeAvatar;
+	QAction *changeAvatar;
+	QAction *removeAvatar;
 	QPushButton *deleteProfile;
+	QPushButton *exportProfile;
+	int execPanel(QWidget *host);
 
 	static QString hoverCard(const QIcon &avatar, const QString &name, const QString &description, const QString &status = {});
 
 private:
 	void validate();
 	QLabel *m_picture;
+	QPushButton *m_banner = nullptr;
 	QLabel *m_hint;
 	QLabel *m_count;
 	QLineEdit *m_name;

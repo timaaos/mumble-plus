@@ -100,7 +100,7 @@ def main():
         parser.error("--seconds must be at least 2 to test keyframe recovery")
     check_image_content()
     check(640, 360, 15, "300k", args.seconds)
-    check(1280, 720, 10, "1200k", args.seconds)
+    check(1280, 720, 30, "2000k", args.seconds)
     check(640, 360, 15, "180k", args.seconds, tcp=True)
     check(1280, 720, 10, "480k", args.seconds, tcp=True)
 

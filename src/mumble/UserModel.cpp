@@ -29,6 +29,10 @@
 #include <QtCore/QStack>
 #include <QtGui/QPainter>
 #include "ProfileDialog.h"
+#include "ProfileCard.h"
+#include "ConfirmationPanel.h"
+#include <QPointer>
+#include <QTimer>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QToolTip>
 #include <QtWidgets/QWhatsThis>
@@ -761,6 +765,7 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 	bool isUser     = p;
 
 	switch (role) {
+		case ProfileCard::BioRole:
 		case CommentRole:
 		case Qt::ToolTipRole:
 			const_cast< UserModel * >(this)->uiSessionComment    = 0;
@@ -769,13 +774,13 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 			switch (section) {
 				case 0: {
 					if (isUser) {
-						const QIcon avatar = avatarFor(p);
 						QString description;
 						if (!p->qbaCommentHash.isEmpty()) {
 							if (p->qsComment.isEmpty()) {
 								p->qsComment = QString::fromUtf8(Global::get().db->blob(p->qbaCommentHash));
 								if (p->qsComment.isEmpty()) {
-									const_cast< UserModel * >(this)->uiSessionComment = p->uiSession;
+									if (role != ProfileCard::BioRole)
+										const_cast< UserModel * >(this)->uiSessionComment = p->uiSession;
 									MumbleProto::RequestBlob request;
 									request.add_session_comment(p->uiSession);
 									Global::get().sh->sendMessage(request);
@@ -795,6 +800,8 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 								description = p->qsComment;
 							}
 						}
+						if (role == ProfileCard::BioRole)
+							return description;
 						QStringList status;
 						if (role == Qt::ToolTipRole && !item->isListener) {
 							if (p->cameraStream)
@@ -803,7 +810,7 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 								status.append(tr("Screen sharing"));
 
 						}
-						return ProfileDialog::hoverCard(avatar, p->qsName, description, status.join(QStringLiteral(" · ")));
+						return ProfileDialog::hoverCard(avatarFor(p), p->qsName, description, status.join(QStringLiteral(" · ")));
 					} else {
 						if (c->qbaDescHash.isEmpty()) {
 							return c->qsName;
@@ -1897,89 +1904,15 @@ QMimeData *UserModel::mimeData(const QModelIndexList &idxs) const {
 	return md;
 }
 
-bool UserModel::dropMimeData(const QMimeData *md, Qt::DropAction, int row, int column, const QModelIndex &p) {
+static bool moveDroppedItem(UserModel &model, Channel *c, bool isChannel, int iId, unsigned int uiSession, int row,
+							int column, const QModelIndex &p) {
 #define NAMECMPCHANNEL(first, second) (QString::localeAwareCompare(first->qsName, second->qsName) > 0)
-
-	if (!md->hasFormat(mimeTypes().at(0)))
-		return false;
-
-	QByteArray qba = md->data(mimeTypes().at(0));
-	QDataStream ds(qba);
-
-	bool isChannel;
-	int iId                = -1;
-	unsigned int uiSession = 0;
-	ds >> isChannel;
-
-	if (isChannel)
-		ds >> iId;
-	else
-		ds >> uiSession;
-
-	Channel *c;
-	if (!p.isValid()) {
-		c = Channel::get(ROOT_CHANNEL_ID);
-	} else {
-		c = getChannel(p);
-	}
-
-	if (!c)
-		return false;
-
-	expandAll(c);
-
 	if (!isChannel) {
-		// User dropped somewhere
-		int ret;
-		switch (Global::get().s.ceUserDrag) {
-			case Settings::Ask:
-				ret = QMessageBox::question(Global::get().mw, QLatin1String("Mumble"),
-											tr("Are you sure you want to drag this user?"), QMessageBox::Yes,
-											QMessageBox::No);
-
-				if (ret == QMessageBox::No)
-					return false;
-				break;
-			case Settings::DoNothing:
-				Global::get().l->log(
-					Log::Information,
-					MainWindow::tr("You have User Dragging set to \"Do Nothing\" so the user wasn't moved."));
-				return false;
-				break;
-			case Settings::Move:
-				break;
-		}
 		MumbleProto::UserState mpus;
 		mpus.set_session(uiSession);
 		mpus.set_channel_id(c->iId);
 		Global::get().sh->sendMessage(mpus);
 	} else if (c->iId != static_cast< unsigned int >(iId)) {
-		// Channel dropped somewhere (not on itself)
-		int ret;
-		switch (Global::get().s.ceChannelDrag) {
-			case Settings::Ask:
-				ret = QMessageBox::question(Global::get().mw, QLatin1String("Mumble"),
-											tr("Are you sure you want to drag this channel?"), QMessageBox::Yes,
-											QMessageBox::No);
-
-				if (ret == QMessageBox::No)
-					return false;
-				break;
-			case Settings::DoNothing:
-				Global::get().l->log(
-					Log::Information,
-					MainWindow::tr("You have Channel Dragging set to \"Do Nothing\" so the channel wasn't moved."));
-				return false;
-				break;
-			case Settings::Move:
-				break;
-			default:
-				Global::get().l->log(Log::CriticalError,
-									 MainWindow::tr("Unknown Channel Drag mode in UserModel::dropMimeData."));
-				return false;
-				break;
-		}
-
 		long long inewpos = 0;
 		Channel *dropped  = Channel::c_qhChannels.value(static_cast< unsigned int >(iId));
 
@@ -2003,7 +1936,7 @@ bool UserModel::dropMimeData(const QMimeData *md, Qt::DropAction, int row, int c
 
 			if (row == -1 && column == -1) {
 				// Dropped on item
-				if (getUser(p)) {
+				if (model.getUser(p)) {
 					// Dropped on player
 					if (ilast > 0) {
 						if (pi->bUsersTop) {
@@ -2065,7 +1998,7 @@ bool UserModel::dropMimeData(const QMimeData *md, Qt::DropAction, int row, int c
 						// Not enough space, other channels have to be moved
 						if (static_cast< long long >(pi->channelAt(ilast)->iPosition) + 40 > INT_MAX) {
 							QMessageBox::critical(Global::get().mw, QLatin1String("Mumble"),
-												  tr("Cannot perform this movement automatically, please reset the "
+												  UserModel::tr("Cannot perform this movement automatically, please reset the "
 													 "numeric sorting indicators or adjust it manually."));
 							return false;
 						}
@@ -2086,7 +2019,7 @@ bool UserModel::dropMimeData(const QMimeData *md, Qt::DropAction, int row, int c
 
 		if (inewpos > INT_MAX || inewpos < INT_MIN) {
 			QMessageBox::critical(Global::get().mw, QLatin1String("Mumble"),
-								  tr("Cannot perform this movement automatically, please reset the numeric sorting "
+								  UserModel::tr("Cannot perform this movement automatically, please reset the numeric sorting "
 									 "indicators or adjust it manually."));
 			return false;
 		}
@@ -2101,6 +2034,85 @@ bool UserModel::dropMimeData(const QMimeData *md, Qt::DropAction, int row, int c
 
 	return true;
 #undef NAMECMPCHANNEL
+}
+
+bool UserModel::dropMimeData(const QMimeData *md, Qt::DropAction, int row, int column, const QModelIndex &p) {
+	if (!md->hasFormat(mimeTypes().at(0)))
+		return false;
+
+	QByteArray qba = md->data(mimeTypes().at(0));
+	QDataStream ds(qba);
+
+	bool isChannel;
+	int iId                = -1;
+	unsigned int uiSession = 0;
+	ds >> isChannel;
+
+	if (isChannel)
+		ds >> iId;
+	else
+		ds >> uiSession;
+
+	Channel *c;
+	if (!p.isValid()) {
+		c = Channel::get(ROOT_CHANNEL_ID);
+	} else {
+		c = getChannel(p);
+	}
+
+	if (!c)
+		return false;
+
+	if (!Global::get().sh || ds.status() != QDataStream::Ok)
+		return false;
+	auto *channel = isChannel ? Channel::get(static_cast< unsigned int >(iId)) : nullptr;
+	auto *user    = isChannel ? nullptr : ClientUser::get(uiSession);
+	if (isChannel ? (!channel || channel == c || !channel->parent()) : (!user || user->cChannel == c))
+		return false;
+
+	const auto mode = isChannel ? Global::get().s.ceChannelDrag : Global::get().s.ceUserDrag;
+	if (mode == Settings::DoNothing) {
+		Global::get().l->log(
+			Log::Information,
+			isChannel ? MainWindow::tr("You have Channel Dragging set to \"Do Nothing\" so the channel wasn't moved.")
+					  : MainWindow::tr("You have User Dragging set to \"Do Nothing\" so the user wasn't moved."));
+		return false;
+	}
+	expandAll(c);
+	if (mode == Settings::Move)
+		return moveDroppedItem(*this, c, isChannel, iId, uiSession, row, column, p);
+	if (mode != Settings::Ask)
+		return false;
+
+	// Finish the native drag before opening the confirmation. Keep the drop
+	// target and insertion point valid while the server updates the tree.
+	const QPersistentModelIndex parentIndex(p);
+	const QPersistentModelIndex before(row >= 0 ? index(row, 0, p) : QModelIndex());
+	const bool append = row >= 0 && !before.isValid();
+	auto *source      = isChannel ? static_cast< QObject * >(channel) : static_cast< QObject * >(user);
+	const auto server = Global::get().sh.get();
+	const auto title  = isChannel ? tr("Move channel") : tr("Move user");
+	const auto text   = tr("Move %1 to %2?").arg(isChannel ? channel->qsName : user->qsName, c->qsName);
+	QTimer::singleShot(
+		0, this,
+		[=, this, from = QPointer< QObject >(source), to = QPointer< Channel >(c),
+		 connection = QPointer< ServerHandler >(server), hasParent = p.isValid()] {
+			if (!from || !to || !connection || connection != Global::get().sh.get() || !Global::get().uiSession)
+				return;
+			auto *panel = new ConfirmationPanel(Global::get().mw, title, text, tr("Move"));
+			connect(connection.data(), &ServerHandler::disconnected, panel, &QDialog::reject);
+			connect(from.data(), &QObject::destroyed, panel, &QDialog::reject);
+			connect(to.data(), &QObject::destroyed, panel, &QDialog::reject);
+			connect(panel, &QDialog::accepted, this, [=, this] {
+				if (!from || !to || !connection || connection != Global::get().sh.get() || !Global::get().uiSession
+					|| (hasParent && (!parentIndex.isValid() || getChannel(parentIndex) != to))
+					|| (row >= 0 && !append && (!before.isValid() || before.parent() != parentIndex)))
+					return;
+				const int destination = append ? rowCount(parentIndex) : row < 0 ? row : before.row();
+				moveDroppedItem(*this, to, isChannel, iId, uiSession, destination, column, parentIndex);
+			});
+		});
+	return false;
 }
 
 void UserModel::updateOverlay() const {

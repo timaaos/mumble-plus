@@ -14,6 +14,7 @@
 #include "ProtoUtils.h"
 #include "QtUtils.h"
 #include "Server.h"
+#include "ServerAvatar.h"
 #include "ServerUser.h"
 #include "User.h"
 #include "Version.h"
@@ -512,6 +513,7 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 		mpus.set_comment(u8(uSource->qsComment));
 	sendAll(mpus, Version::fromComponents(1, 2, 2), Version::CompareMode::LessThan);
 
+	uSource->profileBanners = msg.profile_banners();
 	// Transmit other users profiles
 	for (ServerUser *u : qhUsers) {
 		if (u->sState != ServerUser::Authenticated)
@@ -523,6 +525,8 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 		mpus.Clear();
 		mpus.set_session(u->uiSession);
 		mpus.set_name(u8(u->qsName));
+		if (uSource->profileBanners && !u->profileBanner.isEmpty())
+			mpus.set_profile_banner(u->profileBanner.toStdString());
 		if (u->iId >= 0)
 			mpus.set_user_id(static_cast< unsigned int >(u->iId));
 		if (uSource->m_version >= Version::fromComponents(1, 2, 2)) {
@@ -577,6 +581,11 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 	// Send synchronisation packet
 	MumbleProto::ServerSync mpss;
 	mpss.set_session(uSource->uiSession);
+	if (uSource->profileBanners) {
+		mpss.set_profile_banners(true);
+		if (!Meta::mp->serverBanner.isEmpty())
+			mpss.set_server_banner(Meta::mp->serverBanner.toStdString());
+	}
 	uSource->videoTcpOnly = msg.video_tcp_only();
 	uSource->videoControl = Meta::mp->experimentalVideo && msg.video_protocol_revision() == 1;
 	if (uSource->videoControl) {
@@ -840,6 +849,24 @@ void Server::msgUserState(ServerUser *uSource, MumbleProto::UserState &msg) {
 
 	if (uSource == pDstServerUser) {
 		RATELIMIT(uSource);
+	}
+
+	// Banner updates are standalone, self-only and never sent to stock clients.
+	if (msg.has_profile_banner()) {
+		if (!uSource->profileBanners || pDstServerUser != uSource
+			|| msg.profile_banner().size() > ServerAvatar::MaxProfileBanner || uSource->bannerUpdates.ratelimit(1))
+			return;
+		const auto image = QByteArray::fromStdString(msg.profile_banner());
+		if (image == uSource->profileBanner || (!image.isEmpty() && !ServerAvatar::validProfileBanner(image)))
+			return;
+		uSource->profileBanner = image;
+		MumbleProto::UserState update;
+		update.set_session(uSource->uiSession);
+		update.set_profile_banner(msg.profile_banner());
+		for (ServerUser *peer : qhUsers)
+			if (peer->sState == ServerUser::Authenticated && peer->profileBanners)
+				sendMessage(peer, update);
+		return;
 	}
 
 	// Prevent self-targeting state changes from being applied to others

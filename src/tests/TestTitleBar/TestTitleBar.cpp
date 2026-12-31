@@ -4,8 +4,14 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "CompactDivider.h"
+#include "MenuMotion.h"
+#include "SettingsChoice.h"
+#include "SettingsSwitch.h"
 #include "TitleBar.h"
+#include "WidgetMotion.h"
+#include <QScrollArea>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 
 #include <QCloseEvent>
 #include <QPointer>
@@ -19,6 +25,187 @@ protected:
 class TestTitleBar : public QObject {
 	Q_OBJECT
 private slots:
+	void menuScalesFromPointerCorner() {
+		QWidget owner;
+		MenuMotion::Installer installer(&owner);
+		QMenu menu(&owner);
+		menu.setStyleSheet(QStringLiteral("QMenu {background:#283044; padding:6px;} QMenu::item {padding:7px 24px;}"));
+		menu.addAction(QStringLiteral("Copy message"));
+		auto *volume = new QWidgetAction(&menu);
+		volume->setDefaultWidget(new QSlider(Qt::Horizontal));
+		menu.addAction(volume);
+		menu.addAction(QStringLiteral("Reply"));
+		menu.ensurePolished();
+		if (!menu.style()->styleHint(QStyle::SH_Widget_Animate))
+			QSKIP("Widget animations disabled");
+		menu.popup(QPoint(40, 40));
+		const auto pointer = menu.mapFromGlobal(QCursor::pos());
+		const auto sample  = QPoint(pointer.x() > menu.width() / 2 ? menu.width() - 12 : 12,
+                                   pointer.y() > menu.height() / 2 ? menu.height() - 12 : 12);
+		const auto opposite = menu.rect().bottomRight() - sample;
+		auto alpha          = [&](QPoint pos) {
+            const auto image = menu.grab().toImage();
+            return image.pixelColor(pos * image.devicePixelRatio()).alpha();
+		};
+		QVERIFY(alpha(sample) > 0);
+		QCOMPARE(alpha(opposite), 0);
+		QVERIFY(QTest::qWaitFor([&] { return alpha(opposite) == 255; }));
+		QVERIFY(volume->defaultWidget()->isVisible());
+		menu.hide();
+	}
+
+	void menuMotionPreservesKeyboardActivation() {
+		QWidget owner;
+		MenuMotion::Installer installer(&owner);
+		QMenu menu(&owner);
+		auto *action = menu.addAction(QStringLiteral("Open"));
+		QSignalSpy activated(action, &QAction::triggered);
+		menu.popup(QPoint(40, 40));
+		QVERIFY(menu.property("menuMotion").toBool());
+		QTest::keyClick(&menu, Qt::Key_Escape);
+		QVERIFY(!menu.isVisible());
+		QCOMPARE(activated.count(), 0);
+		menu.popup(QPoint(40, 40));
+		QVERIFY(menu.isVisible());
+		menu.setActiveAction(action);
+		QTest::keyClick(&menu, Qt::Key_Return);
+		QCOMPARE(activated.count(), 1);
+		QVERIFY(!menu.isVisible());
+	}
+
+	void languageSearchMapsToOriginalRow() {
+		QWidget panel;
+		panel.resize(390, 600);
+		panel.show();
+		QComboBox source;
+		source.addItem(QStringLiteral("Default"));
+		source.addItem(QStringLiteral("English"), QStringLiteral("en"));
+		source.addItem(QStringLiteral("Deutsch"), QStringLiteral("de"));
+		auto *picker =
+			new SettingsChoice::Picker(&panel, &source, &panel, QStringLiteral("Language"), QStringLiteral("Search"));
+		auto *query = picker->findChild< QLineEdit * >();
+		auto *list  = picker->findChild< QListView * >();
+		QVERIFY(query && list);
+		query->setText(QStringLiteral("german"));
+		QCOMPARE(list->model()->rowCount(), 1);
+		QCOMPARE(source.currentIndex(), 0);
+		QTest::keyClick(query, Qt::Key_Return);
+		QCOMPARE(source.currentIndex(), 2);
+	}
+
+	void settingsPickerUsesDeviceModel() {
+		QWidget panel;
+		panel.resize(390, 600);
+		QComboBox source;
+		source.addItem(QStringLiteral("Default"), 1);
+		source.addItem(QString(100, QLatin1Char('a')), 2);
+		SettingsChoice::Row row(&panel, &source, QStringLiteral("Device"));
+		row.setParent(&panel);
+		panel.show();
+		QSignalSpy changes(&source, &QComboBox::activated);
+		row.click();
+		QPointer< QListView > list = panel.findChild< QListView * >();
+		QVERIFY(list);
+		QCOMPARE(list->model(), source.model());
+		QTest::keyClick(list, Qt::Key_Down);
+		QTest::keyClick(list, Qt::Key_Escape);
+		QVERIFY(QTest::qWaitFor([&] { return list.isNull(); }));
+		QCOMPARE(source.currentData().toInt(), 1);
+		row.click();
+		list = panel.findChild< QListView * >();
+		QVERIFY(list);
+		QTest::keyClick(list, Qt::Key_Down);
+		QTest::keyClick(list, Qt::Key_Return);
+		QCOMPARE(source.currentData().toInt(), 2);
+		QCOMPARE(changes.count(), 1);
+		QCOMPARE(row.accessibleDescription(), source.currentText());
+		source.setEnabled(false);
+		QVERIFY(!row.isEnabled());
+	}
+
+	void settingsSwitchPreservesCheckboxInput() {
+		QWidget host;
+		SettingsSwitch toggle(&host);
+		toggle.setObjectName(QStringLiteral("setting"));
+		toggle.setText(QStringLiteral("A longer setting that wraps across several lines on narrow panels"));
+		QVERIFY(toggle.heightForWidth(165) > toggle.heightForWidth(450));
+		QCOMPARE(host.findChild< QCheckBox * >(QStringLiteral("setting")), static_cast< QCheckBox * >(&toggle));
+		toggle.resize(300, toggle.heightForWidth(300));
+		toggle.setChecked(true);
+		host.show();
+		QSignalSpy changes(&toggle, &QCheckBox::toggled);
+		QTest::mouseClick(&toggle, Qt::LeftButton, Qt::NoModifier, QPoint(4, 16));
+		QVERIFY(!toggle.isChecked());
+		QTest::keyClick(&toggle, Qt::Key_Space);
+		QVERIFY(toggle.isChecked());
+		toggle.setDisabled(true);
+		QTest::mouseClick(&toggle, Qt::LeftButton);
+		QCOMPARE(changes.size(), 2);
+	}
+
+	void feedbackDoesNotInterceptClicks() {
+		QWidget host;
+		WidgetMotion::Buttons buttons(&host);
+		QToolButton button(&host);
+		button.resize(44, 44);
+		host.show();
+		QSignalSpy clicked(&button, &QAbstractButton::clicked);
+		for (int i = 0; i < 3; ++i) {
+			QTest::mousePress(&button, Qt::LeftButton);
+			QCOMPARE(host.childAt(button.geometry().center()), &button);
+			QTest::mouseRelease(&button, Qt::LeftButton);
+			button.hide();
+			button.show();
+		}
+		QCOMPARE(clicked.count(), 3);
+		QCOMPARE(button.findChildren< QWidget * >(QString(), Qt::FindDirectChildrenOnly).size(), 1);
+	}
+
+	void interruptTabMotion() {
+		QTabBar tabs;
+		tabs.addTab(QStringLiteral("Chat"));
+		tabs.addTab(QStringLiteral("Video"));
+		tabs.resize(320, 40);
+		WidgetMotion::TabIndicator indicator(&tabs);
+		tabs.show();
+		tabs.setCurrentIndex(1);
+		tabs.setCurrentIndex(0);
+		tabs.setCurrentIndex(1);
+		QVERIFY(QTest::qWaitFor([&]() { return tabs.tabRect(1).contains(indicator.geometry()); }));
+		tabs.setProperty("folded", true);
+		QVERIFY(indicator.isHidden());
+		tabs.setProperty("folded", false);
+		tabs.resize(410, 40);
+		QVERIFY(indicator.isVisible());
+		QVERIFY(tabs.tabRect(1).contains(indicator.geometry()));
+	}
+
+	void wheelAccumulatesAndYieldsToManualScroll() {
+		QScrollArea area;
+		auto *body = new QWidget;
+		body->resize(180, 2400);
+		area.setWidget(body);
+		area.resize(240, 320);
+		WidgetMotion::WheelScroll scroll(&area);
+		area.show();
+		auto *bar = area.verticalScrollBar();
+		bar->setSingleStep(10);
+		const auto tick = [&](int delta) {
+			QWheelEvent event(QPointF(20, 20), QPointF(20, 20), {}, QPoint(0, delta), Qt::NoButton, Qt::NoModifier,
+							  Qt::NoScrollPhase, false);
+			QApplication::sendEvent(area.viewport(), &event);
+		};
+		const int step = 10 * QApplication::wheelScrollLines();
+		tick(-120);
+		tick(-120);
+		QVERIFY(QTest::qWaitFor([&]() { return bar->value() == step * 2; }));
+		tick(120);
+		QVERIFY(QTest::qWaitFor([&]() { return bar->value() == step; }));
+		tick(-120);
+		bar->setValue(420);
+		QTest::qWait(200);
+		QCOMPARE(bar->value(), 420);
+	}
 	void initTestCase() { QDir::setSearchPaths(QStringLiteral("skin"), { QStringLiteral(":/themes/Default") }); }
 	void menuSurvivesReparentingAndNativeFallback() {
 		QMainWindow window;

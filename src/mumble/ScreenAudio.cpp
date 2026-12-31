@@ -63,6 +63,7 @@ ScreenAudioSender::ScreenAudioSender(QMenu *sharing, QMenu *video)
 	: QObject(video), m_state(std::make_unique< State >()) {
 	auto &s = *m_state;
 	s.toggle = sharing->addAction(soundText("Share sound"));
+	s.toggle->setObjectName(QStringLiteral("shareSoundAction"));
 	s.toggle->setVisible(false);
 	s.toggle->setCheckable(true);
 	video->addAction(s.toggle);
@@ -192,6 +193,7 @@ public:
 		mute->setCheckable(true);
 		auto *row = new QWidgetAction(menu);
 		volume = new QSlider(Qt::Horizontal, menu);
+		volume->setObjectName(QStringLiteral("streamVolume"));
 		volume->setAccessibleName(soundText("Stream volume"));
 		volume->setRange(0, 100);
 		volume->setValue(70);

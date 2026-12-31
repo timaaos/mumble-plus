@@ -124,6 +124,8 @@ public:
 	QString serverDisplayName;
 	bool isMumblePlus = false;
 	QIcon serverAvatar;
+	QPixmap serverBanner;
+	bool profileBanners = false;
 	Timer tTimestamp;
 	int iInFlightTCPPings;
 	QTimer *tConnectionTimeoutTimer;

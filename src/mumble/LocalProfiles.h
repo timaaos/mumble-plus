@@ -11,6 +11,7 @@
 struct LocalProfile {
 	QString id, name, bio;
 	QByteArray avatar;
+	QByteArray banner;
 	Settings::KeyPair certificate;
 	bool original() const { return id.isEmpty(); }
 };

@@ -39,10 +39,12 @@ private:
 	Q_DISABLE_COPY(UserView)
 
 	int m_iconTotalDimension;
+	bool m_leavePressed = false;
 	qt_unique_ptr< UserDelegate > m_userDelegate;
 	void adjustIcons();
 
 protected:
+	void mousePressEvent(QMouseEvent *) override;
 	void mouseReleaseEvent(QMouseEvent *) Q_DECL_OVERRIDE;
 	void keyPressEvent(QKeyEvent *) Q_DECL_OVERRIDE;
 	void wheelEvent(QWheelEvent *) Q_DECL_OVERRIDE;

@@ -11,6 +11,11 @@
 namespace VideoLimits {
 constexpr unsigned int MaxWidth = 1280;
 constexpr unsigned int MaxHeight = 720;
+// Leave room for camera, audio and fragmentation within the UDP ingress budget.
+constexpr int ScreenFps = 30;
+constexpr int ScreenBitrate = 2000000;
+constexpr int TcpScreenFps = 10;
+constexpr int TcpScreenBitrate = 480000;
 constexpr int PreviewWidth = 16;
 constexpr int PreviewHeight = 9;
 constexpr int PreviewBytes = PreviewWidth * PreviewHeight * 3;

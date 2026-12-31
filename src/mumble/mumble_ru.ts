@@ -2626,8 +2626,8 @@ Speak loudly, as when you are annoyed or excited. Decrease the volume in the sou
         <translation>Экспорт профиля</translation>
     </message>
     <message>
-        <source>This backup includes your name, avatar, bio and private key. Keep it private. Leave both fields empty only if you want an unprotected file.</source>
-        <translation>Копия содержит имя, аватар, описание и закрытый ключ. Храните её в тайне. Если оставить оба поля пустыми, файл будет доступен без пароля.</translation>
+        <source>This backup includes your name, avatar, banner, bio and private key. Keep it private. Leave both fields empty only if you want an unprotected file.</source>
+        <translation>Копия содержит имя, аватар, баннер, описание и закрытый ключ. Храните её в тайне. Если оставить оба поля пустыми, файл будет доступен без пароля.</translation>
     </message>
     <message>
         <source>Password</source>
@@ -3149,6 +3149,10 @@ Are you sure you wish to replace your certificate?
 <context>
     <name>ConfigDialog</name>
     <message>
+        <source>Search</source>
+        <translation>Поиск</translation>
+    </message>
+    <message>
         <source>Accept changes</source>
         <translation>Применить изменения</translation>
     </message>
@@ -3207,6 +3211,270 @@ Are you sure you wish to replace your certificate?
     <message>
         <source>Defaults (All)</source>
         <translation>По умолчанию (Все)</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Search settings</source>
+        <translation>Поиск по настройкам</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Сброс</translation>
+    </message>
+    <message>
+        <source>Undo changes on this page</source>
+        <translation>Отменить изменения на этой странице</translation>
+    </message>
+    <message>
+        <source>Restore defaults on this page</source>
+        <translation>Сбросить настройки этой страницы</translation>
+    </message>
+    <message>
+        <source>Restore all defaults…</source>
+        <translation>Сбросить все настройки…</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>Ничего не найдено</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>Сохранить</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Не сохранять</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>My profile</source>
+        <translation>Мой профиль</translation>
+    </message>
+    <message>
+        <source>Edit profile</source>
+        <translation>Изменить профиль</translation>
+    </message>
+    <message>
+        <source>Voice &amp; audio</source>
+        <translation>Голос и звук</translation>
+    </message>
+    <message>
+        <source>Camera &amp; screen sharing</source>
+        <translation>Камера и демонстрация экрана</translation>
+    </message>
+    <message>
+        <source>Chat &amp; notifications</source>
+        <translation>Чат и уведомления</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Горячие клавиши</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Оформление</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Язык</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Системный</translation>
+    </message>
+    <message>
+        <source>Privacy &amp; network</source>
+        <translation>Приватность и сеть</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Плагины</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Микрофон</translation>
+    </message>
+    <message>
+        <source>Speakers</source>
+        <translation>Динамики</translation>
+    </message>
+    <message>
+        <source>Transmit</source>
+        <translation>Передача голоса</translation>
+    </message>
+    <message>
+        <source>Output volume</source>
+        <translation>Громкость</translation>
+    </message>
+    <message>
+        <source>Noise suppression</source>
+        <translation>Шумоподавление</translation>
+    </message>
+    <message>
+        <source>Share sound</source>
+        <translation>Передавать звук</translation>
+    </message>
+    <message>
+        <source>Stream volume</source>
+        <translation>Громкость трансляции</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Имя пользователя</translation>
+    </message>
+    <message>
+        <source>About me</source>
+        <translation>О себе</translation>
+    </message>
+    <message>
+        <source>Required</source>
+        <translation>Обязательно</translation>
+    </message>
+    <message>
+        <source>Follow system theme</source>
+        <translation>Как в системе</translation>
+    </message>
+    <message>
+        <source>Light theme</source>
+        <translation>Светлая тема</translation>
+    </message>
+    <message>
+        <source>Dark theme</source>
+        <translation>Тёмная тема</translation>
+    </message>
+    <message>
+        <source>Find a theme</source>
+        <translation>Поиск темы</translation>
+    </message>
+    <message>
+        <source>Channel sidebar</source>
+        <translation>Боковая панель каналов</translation>
+    </message>
+    <message>
+        <source>Themed title bar</source>
+        <translation>Заголовок в стиле темы</translation>
+    </message>
+    <message>
+        <source>Developer menu</source>
+        <translation>Меню разработчика</translation>
+    </message>
+    <message>
+        <source>Always on top</source>
+        <translation>Поверх всех окон</translation>
+    </message>
+    <message>
+        <source>No matching settings</source>
+        <translation>Настройки не найдены</translation>
+    </message>
+    <message>
+        <source>Show public servers</source>
+        <translation>Публичные серверы</translation>
+    </message>
+    <message>
+        <source>Use TCP only</source>
+        <translation>Только TCP</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>Прокси</translation>
+    </message>
+    <message>
+        <source>Positional audio</source>
+        <translation>Позиционный звук</translation>
+    </message>
+    <message>
+        <source>Manage plugins</source>
+        <translation>Управление плагинами</translation>
+    </message>
+    <message>
+        <source>Edit shortcuts</source>
+        <translation>Настроить горячие клавиши</translation>
+    </message>
+    <message>
+        <source>Text to speech</source>
+        <translation>Синтез речи</translation>
+    </message>
+    <message>
+        <source>Notification volume</source>
+        <translation>Громкость уведомлений</translation>
+    </message>
+    <message>
+        <source>Sound volume</source>
+        <translation>Громкость звуков</translation>
+    </message>
+    <message>
+        <source>Connect to a server with video enabled to share your camera or screen.</source>
+        <translation>Для трансляции с камеры или экрана подключитесь к серверу с поддержкой видео.</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Событие</translation>
+    </message>
+    <message>
+        <source>Show in chat</source>
+        <translation>Показывать в чате</translation>
+    </message>
+    <message>
+        <source>Desktop notification</source>
+        <translation>Уведомление на рабочем столе</translation>
+    </message>
+    <message>
+        <source>Highlight window</source>
+        <translation>Подсвечивать окно</translation>
+    </message>
+    <message>
+        <source>Respect user limit</source>
+        <translation>Учитывать лимит пользователей</translation>
+    </message>
+    <message>
+        <source>Play a sound</source>
+        <translation>Звуковой сигнал</translation>
+    </message>
+    <message>
+        <source>Preview sound</source>
+        <translation>Прослушать</translation>
+    </message>
+    <message>
+        <source>Choose sound</source>
+        <translation>Выбрать звук</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Несохранённые изменения</translation>
+    </message>
+    <message>
+        <source>Save your changes before closing settings?</source>
+        <translation>Сохранить изменения перед закрытием настроек?</translation>
+    </message>
+    <message>
+        <source>Minutes of inactivity</source>
+        <translation>Минут бездействия</translation>
+    </message>
+    <message>
+        <source>Sounds and inactivity</source>
+        <translation>Звуки и бездействие</translation>
+    </message>
+    <message>
+        <source>Show fewer</source>
+        <translation>Свернуть</translation>
+    </message>
+    <message>
+        <source>Show all themes</source>
+        <translation>Все темы</translation>
     </message>
 </context>
 <context>
@@ -3670,6 +3938,10 @@ Label of the server. This is what the server will be named like in your server l
     <message>
         <source>Label for server</source>
         <translation>Заметка для сервера</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Сохранить</translation>
     </message>
 </context>
 <context>
@@ -5403,9 +5675,21 @@ The setting only applies for new messages, the already shown ones will retain th
         <source>Dark themes</source>
         <translation>Тёмные темы</translation>
     </message>
+    <message>
+        <source>Find a theme</source>
+        <translation>Поиск темы</translation>
+    </message>
+    <message>
+        <source>No matching themes</source>
+        <translation>Темы не найдены</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>Leave server</source>
+        <translation>Покинуть сервер</translation>
+    </message>
     <message>
         <source>No active streams</source>
         <translation>Нет активных трансляций</translation>
@@ -7511,10 +7795,6 @@ the channel&apos;s context menu.</source>
         <translation>Изменить профиль…</translation>
     </message>
     <message>
-        <source>Export profile…</source>
-        <translation>Экспорт профиля…</translation>
-    </message>
-    <message>
         <source>Create profile…</source>
         <translation>Создать профиль…</translation>
     </message>
@@ -7633,6 +7913,10 @@ the channel&apos;s context menu.</source>
     <message>
         <source>Show channel streams</source>
         <translation>Показать трансляции канала</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Написать сообщение</translation>
     </message>
 </context>
 <context>
@@ -10036,6 +10320,22 @@ An access token is a text string, which can be used as a password for very simpl
 <context>
     <name>UserModel</name>
     <message>
+        <source>Move user</source>
+        <translation>Перемещение пользователя</translation>
+    </message>
+    <message>
+        <source>Move channel</source>
+        <translation>Перемещение канала</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?</source>
+        <translation>Переместить «%1» в «%2»?</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Переместить</translation>
+    </message>
+    <message>
         <source>Camera live</source>
         <translation>Камера включена</translation>
     </message>
@@ -10585,6 +10885,14 @@ Please contact your server administrator for further information.</source>
 <context>
     <name>ProfileDialog</name>
     <message>
+        <source>Export profile…</source>
+        <translation>Экспорт профиля…</translation>
+    </message>
+    <message>
+        <source>Export profile and certificate</source>
+        <translation>Экспорт профиля и сертификата</translation>
+    </message>
+    <message>
         <source>Edit profile</source>
         <translation>Изменение профиля</translation>
     </message>
@@ -10692,6 +11000,30 @@ Please contact your server administrator for further information.</source>
         <source>Copied</source>
         <translation>Скопировано</translation>
     </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp)</source>
+        <translation>Изображения (*.png *.jpg *.jpeg *.webp)</translation>
+    </message>
+    <message>
+        <source>Visible on compatible MumblePlus servers</source>
+        <translation>Виден на совместимых серверах MumblePlus</translation>
+    </message>
+    <message>
+        <source>Add banner</source>
+        <translation>Добавить баннер</translation>
+    </message>
+    <message>
+        <source>Remove banner</source>
+        <translation>Удалить баннер</translation>
+    </message>
+    <message>
+        <source>Change banner</source>
+        <translation>Изменить баннер</translation>
+    </message>
+    <message>
+        <source>Remove avatar</source>
+        <translation>Удалить аватар</translation>
+    </message>
 </context>
 <context>
     <name>TitleBar</name>
@@ -10734,6 +11066,10 @@ Please contact your server administrator for further information.</source>
 </context>
 <context>
     <name>UserDelegate</name>
+    <message>
+        <source>Leave server</source>
+        <translation>Покинуть сервер</translation>
+    </message>
     <message>
         <source>Server information</source>
         <translation>Информация о сервере</translation>

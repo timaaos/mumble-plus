@@ -527,7 +527,7 @@ void CertWizard::exportProfile(QWidget *parent, const LocalProfile &profile) {
 	QDialog dialog(parent);
 	dialog.setWindowTitle(tr("Export profile"));
 	QFormLayout layout(&dialog);
-	QLabel note(tr("This backup includes your name, avatar, bio and private key. Keep it private. "
+	QLabel note(tr("This backup includes your name, avatar, banner, bio and private key. Keep it private. "
 				   "Leave both fields empty only if you want an unprotected file."));
 	note.setTextFormat(Qt::PlainText);
 	note.setWordWrap(true);

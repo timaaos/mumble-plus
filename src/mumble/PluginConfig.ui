@@ -21,7 +21,7 @@
      </property>
      <layout class="QVBoxLayout">
       <item>
-       <widget class="QCheckBox" name="qcbTransmit">
+       <widget class="SettingsSwitch" name="qcbTransmit">
         <property name="toolTip">
          <string>Enable plugins and transmit positional information</string>
         </property>
@@ -85,7 +85,7 @@
        </widget>
       </item>
       <item>
-       <layout class="QHBoxLayout">
+       <layout class="QVBoxLayout">
         <item>
          <widget class="QPushButton" name="qpbReload">
           <property name="toolTip">
@@ -166,6 +166,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SettingsSwitch</class>
+   <extends>QCheckBox</extends>
+   <header>SettingsSwitch.h</header>
+  </customwidget>
   <customwidget>
    <class>MultiColumnTreeWidget</class>
    <extends>QTreeWidget</extends>

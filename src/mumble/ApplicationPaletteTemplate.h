@@ -11,6 +11,7 @@
 #ifndef APPLICATIONPALETTE_H
 #define APPLICATIONPALETTE_H
 
+#include "ThemePalette.h"
 #include <QTimer>
 #include <QWidget>
 #include <QApplication>
@@ -69,8 +70,9 @@
 
 			%(paletteupdates)s
 
-			QApplication::setPalette(newPalette);
 			resetAllProperties();
+			m_updatePending = false;
+			ThemePalette::install(newPalette);
 	}
 
 	void resetAllProperties() {
@@ -81,7 +83,8 @@ protected:
 	bool event(QEvent *e) Q_DECL_OVERRIDE {
 		bool result = QWidget::event(e);
 
-		if (e->type() == QEvent::StyleChange) {
+		if (e->type() == QEvent::StyleChange && !m_updatePending) {
+			m_updatePending = true;
 			// Update global palette. Have to defer it
 			// as property updates are also signals.
 			QTimer::singleShot(0, this, SLOT(updateApplicationPalette()));
@@ -91,6 +94,7 @@ protected:
 	}
 
 private:
+	bool m_updatePending = false;
 	const QPalette m_originalPalette;
 
 	%(variables)s

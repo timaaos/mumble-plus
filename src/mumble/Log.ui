@@ -85,8 +85,8 @@
       <string>Text To Speech</string>
      </property>
      <layout class="QGridLayout">
-      <item row="2" column="3">
-       <widget class="QCheckBox" name="qcbReadBackOwn">
+      <item row="3" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbReadBackOwn">
         <property name="toolTip">
          <string>If enabled text messages you send will be read back to you with TTS</string>
         </property>
@@ -95,7 +95,7 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="0">
+      <item row="4" column="0">
        <widget class="QLabel" name="qlThreshold">
         <property name="text">
          <string>Length threshold</string>
@@ -105,8 +105,8 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="0">
-       <widget class="QCheckBox" name="qcbEnableTTS">
+      <item row="0" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbEnableTTS">
         <property name="enabled">
          <bool>true</bool>
         </property>
@@ -118,7 +118,7 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="1">
+      <item row="4" column="1">
        <widget class="QSpinBox" name="qsbThreshold">
         <property name="toolTip">
          <string>Message length threshold for Text-To-Speech Engine</string>
@@ -143,8 +143,8 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="1">
-       <widget class="QCheckBox" name="qcbNoScope">
+      <item row="1" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbNoScope">
         <property name="toolTip">
          <string>If enabled, TTS will not dictate the message scope.</string>
         </property>
@@ -153,8 +153,8 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="3">
-       <widget class="QCheckBox" name="qcbNoAuthor">
+      <item row="2" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcbNoAuthor">
         <property name="toolTip">
          <string>If enabled, TTS will not dictate the message author.</string>
         </property>
@@ -180,7 +180,7 @@
       </property>
       <item>
        <layout class="QGridLayout" name="qgbMessageVolumeGrid">
-        <item row="2" column="2">
+        <item row="4" column="1">
          <widget class="QSpinBox" name="qsbCueVolume">
           <property name="toolTip">
            <string>Volume adjustment for audio cues</string>
@@ -212,7 +212,7 @@
           </property>
          </widget>
         </item>
-        <item row="2" column="1">
+        <item row="5" column="0" colspan="2">
          <widget class="SemanticSlider" name="qsCueVolume">
           <property name="toolTip">
            <string>Volume adjustment for audio cues</string>
@@ -249,7 +249,7 @@
           </property>
          </widget>
         </item>
-        <item row="1" column="0">
+        <item row="2" column="0">
          <widget class="QLabel" name="qlNotificationVolume">
           <property name="text">
            <string>Notification volume adjustment</string>
@@ -262,7 +262,7 @@
           </property>
          </widget>
         </item>
-        <item row="1" column="2">
+        <item row="2" column="1">
          <widget class="QSpinBox" name="qsbNotificationVolume">
           <property name="toolTip">
            <string>Volume adjustment for notification sounds</string>
@@ -284,7 +284,7 @@
           </property>
          </widget>
         </item>
-        <item row="1" column="1">
+        <item row="3" column="0" colspan="2">
          <widget class="SemanticSlider" name="qsNotificationVolume">
           <property name="toolTip">
            <string>Volume adjustment for notification sounds</string>
@@ -321,7 +321,7 @@
           </property>
          </widget>
         </item>
-        <item row="0" column="1">
+        <item row="1" column="0" colspan="2">
          <widget class="SemanticSlider" name="qsTTSVolume">
           <property name="toolTip">
            <string>Volume of Text-To-Speech Engine</string>
@@ -352,7 +352,7 @@
           </property>
          </widget>
         </item>
-        <item row="2" column="0">
+        <item row="4" column="0">
          <widget class="QLabel" name="qlCueVolume">
           <property name="text">
            <string>Audio cue volume adjustment</string>
@@ -365,7 +365,7 @@
           </property>
          </widget>
         </item>
-        <item row="0" column="2">
+        <item row="0" column="1">
          <widget class="QSpinBox" name="qsbTTSVolume">
           <property name="suffix">
            <string> %</string>
@@ -386,8 +386,8 @@
       <string>Chat Log</string>
      </property>
      <layout class="QGridLayout" name="_2">
-      <item row="1" column="0">
-       <widget class="QCheckBox" name="qcb24HourClock">
+      <item row="1" column="0" colspan="2">
+       <widget class="SettingsSwitch" name="qcb24HourClock">
         <property name="toolTip">
          <string>If checked the time at the beginning of a message will be displayed in the 24-hour format.
 
@@ -479,7 +479,7 @@ The setting only applies for new messages, the already shown ones will retain th
      </property>
      <layout class="QVBoxLayout" name="verticalLayout">
       <item>
-       <widget class="QCheckBox" name="qcbWhisperFriends">
+       <widget class="SettingsSwitch" name="qcbWhisperFriends">
         <property name="toolTip">
          <string>If checked you will only hear whispers from users you added to your friend list.</string>
         </property>
@@ -504,12 +504,6 @@ The setting only applies for new messages, the already shown ones will retain th
          <widget class="QSpinBox" name="qsbMessageLimitUsers">
           <property name="enabled">
            <bool>true</bool>
-          </property>
-          <property name="maximumSize">
-           <size>
-            <width>40</width>
-            <height>20</height>
-           </size>
           </property>
           <property name="toolTip">
            <string>Number of users that will trigger message limiting functionality.</string>
@@ -537,6 +531,11 @@ The setting only applies for new messages, the already shown ones will retain th
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>SettingsSwitch</class>
+   <extends>QCheckBox</extends>
+   <header>SettingsSwitch.h</header>
+  </customwidget>
   <customwidget>
    <class>SemanticSlider</class>
    <extends>QSlider</extends>

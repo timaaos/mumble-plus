@@ -350,6 +350,17 @@ void MetaParams::read(QString fname) {
 		qWarning("Ignoring serverdescription. Expected at most 4096 UTF-8 bytes.");
 		serverDescription.clear();
 	}
+	serverBanner.clear();
+	const auto bannerPath = typeCheckedFromSettings("serverbanner", QString());
+	if (!bannerPath.isEmpty()) {
+		QFile banner(qdBasePath.absoluteFilePath(bannerPath));
+		if (QFileInfo(banner).isFile() && banner.open(QIODevice::ReadOnly))
+			serverBanner = banner.read(ServerAvatar::MaxBytes + 1);
+		if (!ServerAvatar::validBanner(serverBanner)) {
+			serverBanner.clear();
+			qWarning("Ignoring serverbanner. Expected a readable 768x256 PNG up to 256 KiB.");
+		}
+	}
 	serverAvatar.clear();
 	const QString avatarPath = typeCheckedFromSettings("serveravatar", QString());
 	if (!avatarPath.isEmpty()) {
