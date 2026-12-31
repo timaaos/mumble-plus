@@ -193,9 +193,9 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 	serverProfile.profileBanners = msg.profile_banners();
 	serverProfile.serverBanner   = QPixmap();
 	if (serverProfile.profileBanners && msg.server_banner().size() <= ServerAvatar::MaxBytes) {
-		const auto data = QByteArray::fromStdString(msg.server_banner());
-		if (ServerAvatar::validBanner(data)) {
-			const auto image = QImage::fromData(data, "PNG");
+		const auto bannerBytes = QByteArray::fromStdString(msg.server_banner());
+		if (ServerAvatar::validBanner(bannerBytes)) {
+			const auto image = QImage::fromData(bannerBytes, "PNG");
 			if (image.size() == QSize(768, 256))
 				serverProfile.serverBanner = QPixmap::fromImage(image);
 		}
@@ -1631,10 +1631,10 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 			if (recovery.shouldRequest(state->waiting || handler->videoNeedsKeyframe(id))) {
 				if (recovery.stalled() && m_videoPreview->pauseStalledVideo(video))
 					return;
-				Control request;
-				request.set_operation(Control::REQUEST_KEYFRAME);
-				request.set_stream_id(id);
-				handler->sendMessage(request);
+				Control keyframeRequest;
+				keyframeRequest.set_operation(Control::REQUEST_KEYFRAME);
+				keyframeRequest.set_stream_id(id);
+				handler->sendMessage(keyframeRequest);
 			}
 			if (state->decoding)
 				return;

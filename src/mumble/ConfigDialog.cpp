@@ -1063,9 +1063,9 @@ ConfigDialog::ConfigDialog(QWidget *p) : QDialog(p) {
 				target = label->buddy();
 			if (target->focusProxy())
 				target = target->focusProxy();
-			for (auto *item = target; item && item != scroll; item = item->parentWidget()) {
+			for (auto *ancestor = target; ancestor && ancestor != scroll; ancestor = ancestor->parentWidget()) {
 				if (auto *toggle =
-						qobject_cast< QAbstractButton * >(item->property("sectionToggle").value< QObject * >())) {
+						qobject_cast< QAbstractButton * >(ancestor->property("sectionToggle").value< QObject * >())) {
 					toggle->setProperty("searchReveal", true);
 					toggle->setChecked(true);
 					toggle->setProperty("searchReveal", false);

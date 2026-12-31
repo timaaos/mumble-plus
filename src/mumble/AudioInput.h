@@ -43,8 +43,8 @@ using AudioInputPtr = std::shared_ptr< AudioInput >;
  */
 struct AudioChunk {
 	AudioChunk() : mic(nullptr), speaker(nullptr) {}
-	explicit AudioChunk(short *mic) : mic(mic), speaker(nullptr) {}
-	AudioChunk(short *mic, short *speaker) : mic(mic), speaker(speaker) {}
+	explicit AudioChunk(short *micSamples) : mic(micSamples), speaker(nullptr) {}
+	AudioChunk(short *micSamples, short *speakerSamples) : mic(micSamples), speaker(speakerSamples) {}
 	bool empty() const { return mic == nullptr; }
 
 	short *mic;     ///< Pointer to microphone samples

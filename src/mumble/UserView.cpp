@@ -172,9 +172,9 @@ void UserDelegate::paint(QPainter *painter, const QStyleOptionViewItem &row, con
 	painter->save();
 	if (sidebar) {
 		painter->setRenderHint(QPainter::Antialiasing);
-		QPainterPath row;
-		row.addRoundedRect(QRectF(o.rect.adjusted(1, 2, -4, -2)), 9, 9);
-		painter->setClipPath(row, Qt::IntersectClip);
+		QPainterPath rowClip;
+		rowClip.addRoundedRect(QRectF(o.rect.adjusted(1, 2, -4, -2)), 9, 9);
+		painter->setClipPath(rowClip, Qt::IntersectClip);
 	}
 	style->drawPrimitive(QStyle::PE_PanelItemViewItem, &o, painter, o.widget);
 	painter->restore();
