@@ -64,6 +64,8 @@ protected:
 #undef None
 #undef KeyPress
 #undef KeyRelease
+#undef FocusIn
+#undef FocusOut
 #undef FontChange
 
 #endif

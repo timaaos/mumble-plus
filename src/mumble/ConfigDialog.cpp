@@ -61,16 +61,27 @@
 #include <cmath>
 
 namespace {
-enum Category { Profile, Voice, Camera, Chat, Shortcuts, Appearance, Language, Network, Plugins, Advanced };
+enum Category {
+	Profile,
+	Voice,
+	Camera,
+	Chat,
+	Shortcuts,
+	Appearance,
+	Language,
+	NetworkCategory,
+	PluginsCategory,
+	Advanced
+};
 // Keys used by ConfigRegistrar. Load expensive device and plugin pages only when opened.
 enum Page {
-	Input      = 1000,
-	Output     = 1010,
-	Interface  = 1100,
-	Keys       = 1200,
-	Connection = 1300,
-	Messages   = 4000,
-	Extensions = 5000
+	Input       = 1000,
+	Output      = 1010,
+	Interface   = 1100,
+	Keys        = 1200,
+	NetworkPage = 1300,
+	Messages    = 4000,
+	Extensions  = 5000
 };
 
 const char backPath[] = "M20 12H4m7-7-7 7 7 7";
@@ -875,7 +886,7 @@ public:
 	}
 
 private:
-	static int gap(int row) { return row == Voice || row == Appearance || row == Network ? 21 : 0; }
+	static int gap(int row) { return row == Voice || row == Appearance || row == NetworkCategory ? 21 : 0; }
 };
 } // namespace
 
@@ -1297,9 +1308,9 @@ void ConfigDialog::filterPages(const QString &text) {
 		indexForm(qlwIcons, Keys, QStringLiteral("GlobalShortcut"), tr("Shortcuts"), Shortcuts);
 		indexForm(qlwIcons, Messages, QStringLiteral("Log"), QCoreApplication::translate("LogConfig", "Messages"),
 				  Chat);
-		indexForm(qlwIcons, Connection, QStringLiteral("NetworkConfig"),
-				  QCoreApplication::translate("NetworkConfig", "Network"), Network);
-		indexForm(qlwIcons, Extensions, QStringLiteral("PluginConfig"), tr("Plugins"), Plugins);
+		indexForm(qlwIcons, NetworkPage, QStringLiteral("NetworkConfig"),
+				  QCoreApplication::translate("NetworkConfig", "Network"), NetworkCategory);
+		indexForm(qlwIcons, Extensions, QStringLiteral("PluginConfig"), tr("Plugins"), PluginsCategory);
 		if (ConfigRegistrar::c_qmNew->contains(6000))
 			indexForm(qlwIcons, 6000, QStringLiteral("Overlay"),
 					  QCoreApplication::translate("OverlayConfig", "Overlay"), Advanced);
@@ -1942,8 +1953,8 @@ void ConfigDialog::openCategory(int row) {
 			toggle(look, QStringLiteral("qcbRestoreWindowState"), {});
 			break;
 		}
-		case Network: {
-			auto *net = loadPage(Connection);
+		case NetworkCategory: {
+			auto *net = loadPage(NetworkPage);
 			toggle(net, QStringLiteral("qcbDisablePublicList"), tr("Show public servers"), true);
 			toggle(net, QStringLiteral("qcbTcpMode"), tr("Use TCP only"));
 			toggle(net, QStringLiteral("qcbAutoReconnect"), {});
@@ -1951,10 +1962,10 @@ void ConfigDialog::openCategory(int row) {
 			toggle(net, QStringLiteral("qcbQoS"), {});
 			toggle(net, QStringLiteral("qcbHideOS"), {});
 			choice(net, QStringLiteral("qcbType"), tr("Proxy"));
-			more(Connection, net->title());
+			more(NetworkPage, net->title());
 			break;
 		}
-		case Plugins:
+		case PluginsCategory:
 			toggle(loadPage(Extensions), QStringLiteral("qcbTransmit"), tr("Positional audio"));
 			more(Extensions, tr("Manage plugins"));
 			break;
@@ -1967,7 +1978,7 @@ void ConfigDialog::openCategory(int row) {
 				{ Output, QCoreApplication::translate("AudioOutputDialog", "Audio Output") },
 				{ Interface, QCoreApplication::translate("LookConfig", "User Interface") },
 				{ Keys, tr("Shortcuts") },
-				{ Connection, QCoreApplication::translate("NetworkConfig", "Network") },
+				{ NetworkPage, QCoreApplication::translate("NetworkConfig", "Network") },
 				{ Messages, QCoreApplication::translate("LogConfig", "Messages") },
 				{ Extensions, tr("Plugins") }
 			};
