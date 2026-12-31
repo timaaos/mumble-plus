@@ -175,8 +175,7 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 	// Install the transport listener before UDP replies can switch the negotiated path.
 	Global::get().sh->screenAudioEnabled = m_serverVideo && msg.screen_audio();
 	Global::get().sh->setVideoNegotiated(m_serverVideo);
-	if (m_videoStreamsMenu) {
-		m_videoStreamsMenu->menuAction()->setVisible(m_serverVideo);
+	if (m_streamActions) {
 		m_videoMenu->menuAction()->setVisible(m_serverVideo);
 		m_contentTabs->setTabVisible(1, m_serverVideo);
 		updateCompactLayout();
@@ -1456,14 +1455,14 @@ QVideoFrame decodeVideoFrame(const std::shared_ptr< VideoDecoder > &decoder, QSi
 
 void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 #ifdef USE_VIDEO_CODEC
-	if (!m_serverVideo || !m_videoStreamsMenu)
+	if (!m_serverVideo || !m_streamActions)
 		return;
 	using Control = MumbleProto::VideoControl;
 	if (msg.operation() == Control::RESET) {
 		pmModel->clearVideoStream();
-		for (auto *action : m_videoStreamsMenu->actions())
+		for (auto *action : m_streamActions->actions())
 			action->setChecked(false);
-		m_videoStreamsMenu->clear();
+		qDeleteAll(m_streamActions->actions());
 		return;
 	}
 	if (msg.operation() == Control::REJECT_PUBLISH) {
@@ -1500,7 +1499,7 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 			m_screenAudio->published(msg.stream_id(), m_videoPreview.get());
 		return;
 	}
-	for (auto *action : m_videoStreamsMenu->actions()) {
+	for (auto *action : m_streamActions->actions()) {
 		if (action->data().toUInt() == msg.stream_id()) {
 			if (msg.operation() == Control::REJECT_SUBSCRIBE) {
 				if (!action->isChecked() || msg.request_id() != action->property("subscriptionRequest").toUInt())
@@ -1510,14 +1509,14 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 			}
 			if (msg.operation() == Control::STOP) {
 				action->setChecked(false);
-				m_videoStreamsMenu->removeAction(action);
+				m_streamActions->removeAction(action);
 				action->deleteLater();
 			}
 			return;
 		}
 	}
 	if (msg.operation() != Control::ANNOUNCE || !msg.has_source() || !msg.has_owner_session()
-		|| msg.owner_session() == Global::get().uiSession || m_videoStreamsMenu->actions().size() >= VideoLimits::MaxStreams)
+		|| msg.owner_session() == Global::get().uiSession || m_streamActions->actions().size() >= VideoLimits::MaxStreams)
 		return;
 	auto *owner = ClientUser::get(msg.owner_session());
 	if (!owner)
@@ -1525,7 +1524,7 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 	const auto name = owner->qsName;
 	const auto source = msg.source() == Control::CAMERA ? tr("Camera") : tr("Screen");
 	const auto title = tr("%1 · %2").arg(name, source);
-	auto *action = m_videoStreamsMenu->addAction(QString(title).replace(QLatin1Char('&'), QStringLiteral("&&")));
+	auto *action = m_streamActions->addAction(QString(title).replace(QLatin1Char('&'), QStringLiteral("&&")));
 	action->setIconText(name);
 	action->setData(msg.stream_id());
 	const auto id = msg.stream_id();
@@ -1535,7 +1534,7 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 	}
 	const QSize size(static_cast< int >(msg.width()), static_cast< int >(msg.height()));
 	action->setCheckable(true);
-	const bool firstOffer = m_videoStreamsMenu->actions().size() == 1;
+	const bool firstOffer = m_streamActions->actions().size() == 1;
 	const bool camera = msg.source() == Control::CAMERA;
 	const auto preview = !camera && msg.preview_rgb().size() == VideoLimits::PreviewBytes
 							 ? QByteArray::fromStdString(msg.preview_rgb()) : QByteArray();
@@ -1563,7 +1562,7 @@ void MainWindow::msgVideoControl(const MumbleProto::VideoControl &msg) {
 			return;
 		}
 		int activeStreams = 0;
-		for (const auto *entry : m_videoStreamsMenu->actions())
+		for (const auto *entry : m_streamActions->actions())
 			activeStreams += entry->isChecked() ? 1 : 0;
 		if (activeStreams > VideoLimits::MaxSubscriptions) {
 			Global::get().l->log(Log::Information, tr("You can watch up to %1 streams. Stop watching one to continue.")

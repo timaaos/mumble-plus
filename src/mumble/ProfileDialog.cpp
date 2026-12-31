@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "ProfileDialog.h"
+#include "OutlineIcon.h"
 #include "../ServerAvatar.h"
 #include "Avatar.h"
 #include "EditorPanel.h"
@@ -26,6 +27,17 @@
 #include <QVBoxLayout>
 
 namespace {
+class AvatarEditButton final : public QPushButton {
+public:
+	using QPushButton::QPushButton;
+
+protected:
+	void paintEvent(QPaintEvent *event) override {
+		if (underMouse() || hasFocus())
+			QPushButton::paintEvent(event);
+	}
+};
+
 class BannerButton final : public QPushButton {
 public:
 	using QPushButton::QPushButton;
@@ -138,7 +150,7 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 	removeAvatar->setEnabled(false);
 	changeAvatar->setEnabled(connected);
 	if (connected) {
-		auto *edit = new QPushButton(m_picture);
+		auto *edit = new AvatarEditButton(m_picture);
 		edit->setObjectName(QStringLiteral("editAvatar"));
 		edit->setGeometry(m_picture->rect());
 		edit->setAutoDefault(false);
@@ -146,9 +158,10 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 		edit->setAccessibleName(changeAvatar->text());
 		edit->setToolTip(edit->accessibleName());
 		edit->setStyleSheet(QStringLiteral(
-			"QPushButton#editAvatar {background:transparent;border:none;color:transparent;font-size:24px;}"
-			"QPushButton#editAvatar:hover, QPushButton#editAvatar:focus {background:rgba(0,0,0,110);color:white;}"));
-		edit->setText(QString(QChar(0x270e)));
+			"QPushButton#editAvatar {background:transparent;border:none;padding:0;}"
+			"QPushButton#editAvatar:hover, QPushButton#editAvatar:focus {background:rgba(0,0,0,110);}"));
+		edit->setIcon(outlineIcon(OutlineIcons::pencil, Qt::white));
+		edit->setIconSize(QSize(24, 24));
 		connect(edit, &QPushButton::clicked, this, [this, edit] {
 			if (!removeAvatar->isEnabled()) {
 				changeAvatar->trigger();
@@ -291,18 +304,8 @@ void ProfileDialog::setCertificateInfo(const QString &fingerprint, const QDate &
 	box->removeWidget(exportProfile);
 	row->addWidget(exportProfile);
 	exportProfile->setText(QString());
-	QPixmap icon(48, 48);
-	icon.fill(Qt::transparent);
-	QPainter pen(&icon);
-	pen.setRenderHint(QPainter::Antialiasing);
-	pen.scale(2, 2);
-	pen.setPen(QPen(palette().highlight().color(), 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-	pen.drawLine(12, 3, 12, 15);
-	pen.drawPolyline(QPolygon{ QPoint(7, 10), QPoint(12, 15), QPoint(17, 10) });
-	pen.drawPolyline(QPolygon{ QPoint(4, 15), QPoint(4, 20), QPoint(20, 20), QPoint(20, 15) });
-	pen.end();
-	exportProfile->setIcon(QIcon(icon));
-	exportProfile->setIconSize(QSize(21, 21));
+	OutlineIcons::bind(exportProfile, "M12 3v12m-5-5 5 5 5-5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3", 21,
+					   QPalette::Highlight);
 	exportProfile->setAccessibleName(tr("Export profile…"));
 	exportProfile->setFixedSize(36, 36);
 	exportProfile->setStyleSheet(QStringLiteral(

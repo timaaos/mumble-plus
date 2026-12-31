@@ -18,6 +18,24 @@ inline QString scrollBars() {
 						  "QScrollBar::add-page, QScrollBar::sub-page, QScrollBar::add-line, QScrollBar::sub-line {"
 						  "background: transparent; border: none; height: 0; width: 0; }");
 }
+inline QString contentTabs(bool folded) {
+	const auto style = QStringLiteral(
+		"QTabBar::tab, QTabBar::tab:top:selected { border:none; margin:0; padding:7px 12px; }"
+		"QTabBar::tab:first { border-top-left-radius:12px; }"
+		"QTabBar::tab:last { border-top-right-radius:12px; }"
+		"QTabBar::tab:selected { background:palette(base); color:palette(text); }");
+	return folded ? style + QStringLiteral("QTabBar::tab { background:palette(base); color:palette(text); }"
+										  "QTabBar::tab:hover { background:palette(button); }")
+				  : style + QStringLiteral("QTabBar::tab:!selected { background:palette(button); color:palette(button-text); }");
+}
+
+inline QString chat(bool composer, bool attached) {
+	const auto corners = composer ? QStringLiteral("border-bottom-left-radius:10px; border-bottom-right-radius:10px;")
+								  : attached ? QString() : QStringLiteral("border-top-left-radius:10px; border-top-right-radius:10px;");
+	return QStringLiteral("QTextBrowser#qteLog, QTextEdit#qteChat { border:none; border-radius:0; margin:0; "
+						  "padding:5px 7px; %1 }").arg(corners) + scrollBars();
+}
+
 inline QString tree() {
 	return QStringLiteral("QTreeView { border: none; border-radius: 10px; outline: none; }"
 						  "QTreeView::item, QTreeView::item:selected, QTreeView::item:hover,"

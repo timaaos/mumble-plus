@@ -41,7 +41,7 @@ bool ProfileCard::display(QWidget *source, const QModelIndex &index, ClientUser 
 		return false;
 	static QPointer< ProfileCard > active;
 	if (active && active->isVisible()) {
-		if (!clicked && active->pinned)
+		if (!clicked && (active->pinned || (active->identity == index && active->hoverRow.contains(global))))
 			return true;
 		active->close();
 	}
@@ -54,14 +54,14 @@ bool ProfileCard::display(QWidget *source, const QModelIndex &index, ClientUser 
 	auto *card = new ProfileCard(source->window(), user->qsName, window->pmModel->avatarFor(user).pixmap(152, 152),
 								 cover, self ? MainWindow::tr("Edit profile") : MainWindow::tr("Message"));
 	active     = card;
-	const QPersistentModelIndex identity(index);
-	auto refresh = [card, identity, user] {
+	card->identity = index;
+	auto refresh = [card, user] {
 		QStringList lines;
 		if (user->cameraStream)
 			lines << UserModel::tr("Camera live");
 		if (user->displayStream)
 			lines << UserModel::tr("Screen sharing");
-		const auto description = identity.data(BioRole).toString();
+		const auto description = card->identity.data(BioRole).toString();
 		if (!description.isEmpty())
 			lines << description;
 		card->setBio(lines.join(QStringLiteral(" · ")));
@@ -81,7 +81,14 @@ bool ProfileCard::display(QWidget *source, const QModelIndex &index, ClientUser 
 		else
 			window->openTextMessageDialog(target);
 	});
-	card->present(global, clicked);
+	QRect row;
+	if (!clicked) {
+		if (auto *view = qobject_cast< QAbstractItemView * >(source->parentWidget()))
+			row = view->visualRect(index).translated(source->mapToGlobal(QPoint()));
+		else
+			row = QRect(source->mapToGlobal(QPoint()), source->size());
+	}
+	card->present(global, clicked, row);
 	return true;
 }
 
@@ -171,6 +178,8 @@ void UserDelegate::paint(QPainter *painter, const QStyleOptionViewItem &row, con
 	const bool sidebar = Global::get().s.bSidebarLayout && !Global::get().s.bMinimalView;
 	painter->save();
 	if (sidebar) {
+		// The viewport overlay already animates the hover. Avoid a second instant QSS highlight.
+		o.state &= ~QStyle::State_MouseOver;
 		painter->setRenderHint(QPainter::Antialiasing);
 		QPainterPath rowClip;
 		rowClip.addRoundedRect(QRectF(o.rect.adjusted(1, 2, -4, -2)), 9, 9);
@@ -350,7 +359,7 @@ void UserView::mouseReleaseEvent(QMouseEvent *evt) {
 		int commentIconPxOffset = -m_iconTotalDimension - (server ? serverControlsWidth : 0);
 		bool hasComment         = false;
 
-		if (clientUser && !clientUser->qbaCommentHash.isEmpty()) {
+		if (Global::get().s.bMinimalView && clientUser && !clientUser->qbaCommentHash.isEmpty()) {
 			hasComment = true;
 
 			if (clientUser->bLocalIgnore)

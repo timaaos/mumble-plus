@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "ASIOInput.h"
+#include "OutlineIcon.h"
 
 #include "MainWindow.h"
 #include "Utils.h"
@@ -137,6 +138,11 @@ ASIOInput *ASIOInput::aiSelf;
 
 ASIOConfig::ASIOConfig(Settings &st) : ConfigWidget(st) {
 	setupUi(this);
+	for (auto *button : { qpbAddMic, qpbRemMic, qpbAddSpeaker, qpbRemSpeaker }) {
+		const bool left = (button == qpbAddMic || button == qpbRemSpeaker) != isRightToLeft();
+		OutlineIcons::bind(button, left ? "M20 12H4m7-7-7 7 7 7" : "M4 12h16m-7-7 7 7-7 7", 18, QPalette::ButtonText);
+		button->setToolTip(button->accessibleName());
+	}
 
 	// List of devices known to misbehave or be totally useless
 	QStringList blacklist;

@@ -9,6 +9,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPersistentModelIndex>
 #include <QPointer>
 #include <QPushButton>
 #include <QStyle>
@@ -66,7 +67,8 @@ public:
 		if (isVisible())
 			place();
 	}
-	void present(QPoint global, bool clicked) {
+	void present(QPoint global, bool clicked, const QRect &row = {}) {
+		hoverRow = row;
 		anchor = parentWidget()->mapFromGlobal(global);
 		pinned = clicked;
 		place();
@@ -139,8 +141,9 @@ private:
 			return true;
 		}
 		if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove) {
-			const auto pos = mapFromGlobal(static_cast< QMouseEvent * >(event)->globalPosition().toPoint());
-			if (rect().contains(pos))
+			const auto global = static_cast< QMouseEvent * >(event)->globalPosition().toPoint();
+			const auto pos = mapFromGlobal(global);
+			if (rect().contains(pos) || (event->type() == QEvent::MouseMove && hoverRow.contains(global)))
 				linger.stop();
 			else if (event->type() == QEvent::MouseButtonPress)
 				close();
@@ -157,6 +160,8 @@ private:
 	QPixmap avatar, banner;
 	QLabel *bio;
 	QTimer linger;
+	QPersistentModelIndex identity;
+	QRect hoverRow;
 	QPoint anchor, destination;
 	bool pinned = false;
 };

@@ -7,6 +7,7 @@
 #include "ChannelSidebar.h"
 #include "ChatImages.h"
 #include "ConfirmationPanel.h"
+#include "OutlineIcon.h"
 #include "SettingsChoice.h"
 #include "SkinColors.h"
 #include <QScopedValueRollback>
@@ -19,6 +20,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QStyle>
 #include <QTreeWidget>
 #include <QtTest>
 #include <QTextDocument>
@@ -27,6 +29,21 @@
 class TestChannelSidebar : public QObject {
 	Q_OBJECT
 private slots:
+	void menuIconFollowsPalette() {
+		QPushButton button;
+		OutlineIcons::bind(&button, OutlineIcons::more, 22);
+		for (const QColor &ink : { QColor(Qt::red), QColor(Qt::blue) }) {
+			auto colors = button.palette();
+			colors.setColor(QPalette::WindowText, ink);
+			button.setPalette(colors);
+			const auto image = button.icon().pixmap(QSize(48, 48), 1.0).toImage();
+			QCOMPARE(image.size(), QSize(48, 48));
+			for (const int x : { 10, 24, 38 })
+				QCOMPARE(image.pixelColor(x, 24), ink);
+			QCOMPARE(image.pixelColor(17, 24).alpha(), 0);
+		}
+	}
+
 	void imagePreview() {
 		QTextDocument doc;
 		const QString url = QStringLiteral("data:image/png;base64,fixture");
@@ -41,6 +58,24 @@ private slots:
 		QVERIFY(format.height() <= 180);
 		QCOMPARE(ChatImages::image(doc, format.name()).size(), photo.size());
 		QVERIFY(ChatImages::image(doc, QStringLiteral("file:///test.png")).isNull());
+	}
+
+	void roundProfileControls() {
+		QAction mute, deafen, settings;
+		ChannelSidebar bar(nullptr, mute, deafen, settings, nullptr);
+		auto *share = bar.addSharingButton();
+		QCOMPARE(share->popupMode(), QToolButton::InstantPopup);
+		int count = 0;
+		for (auto *button : bar.findChildren< QToolButton * >()) {
+			if (button->objectName() == QStringLiteral("ProfilePicture"))
+				continue;
+			++count;
+			QCOMPARE(button->size(), share->size());
+			QCOMPARE(button->width(), button->height());
+			QVERIFY(button->mask().contains(button->rect().center()));
+			QVERIFY(!button->mask().contains(QPoint(2, 2)));
+		}
+		QCOMPARE(count, 4);
 	}
 
 	void serverProfilePaintsContinuousBackground() {
@@ -83,6 +118,30 @@ private slots:
 		QCOMPARE(editor.execPanel(&host), int(QDialog::Rejected));
 		QVERIFY(visible);
 		QVERIFY(!host.findChild< QWidget * >(QStringLiteral("profileShade")));
+	}
+
+	void profilePanelMotion() {
+		QWidget host;
+		host.resize(660, 760);
+		host.show();
+		if (!host.style()->styleHint(QStyle::SH_Widget_Animate))
+			QSKIP("Widget animations are disabled");
+		ProfileDialog editor(&host, QStringLiteral("River"), QStringLiteral("River"), Avatar::displayIcon({}), true,
+							 false, 5000);
+		int initialY = -1;
+		int finalY = -1;
+		QTimer::singleShot(0, &editor, [&] { initialY = editor.mapTo(&host, QPoint()).y(); });
+		QTimer::singleShot(300, &editor, [&] {
+			finalY = editor.mapTo(&host, QPoint()).y();
+			editor.reject();
+		});
+		QCOMPARE(editor.execPanel(&host), int(QDialog::Rejected));
+		QVERIFY(initialY > finalY);
+		QPointer< QWidget > exitPanel = host.findChild< QWidget * >(QStringLiteral("panelExit"));
+		QVERIFY(exitPanel && exitPanel->isVisible());
+		QVERIFY(exitPanel->testAttribute(Qt::WA_TransparentForMouseEvents));
+		QTest::qWait(300);
+		QVERIFY(exitPanel.isNull());
 	}
 
 	void confirmationDismissal() {
@@ -146,6 +205,22 @@ private slots:
 		QCOMPARE(dialog.username(), QStringLiteral("Fern"));
 		QTest::keyClick(dialog.findChild< QLineEdit * >(), Qt::Key_Return);
 		QCOMPARE(dialog.result(), static_cast< int >(QDialog::Accepted));
+	}
+
+	void hoverStaysOnProfileRow() {
+		QWidget host;
+		host.resize(760, 480);
+		host.setMouseTracking(true);
+		host.show();
+		QPointer< ProfileCard > card = new ProfileCard(&host, QStringLiteral("River"), QPixmap(), QPixmap(),
+													  QStringLiteral("Message"));
+		const QRect row(host.mapToGlobal(QPoint(10, 20)), QSize(300, 40));
+		card->present(row.center(), false, row);
+		QTest::mouseMove(&host, QPoint(45, 38));
+		QTest::qWait(240);
+		QVERIFY(card && card->isVisible());
+		QTest::mouseMove(&host, QPoint(45, 130));
+		QVERIFY(QTest::qWaitFor([&] { return card.isNull(); }, 1000));
 	}
 
 	void interactiveProfileCard() {
@@ -293,6 +368,9 @@ private slots:
 		auto *name   = dialog.findChild< QLineEdit * >(QStringLiteral("profileName"));
 		auto *avatar = dialog.findChild< QPushButton * >(QStringLiteral("editAvatar"));
 		QVERIFY(name && avatar);
+		QVERIFY(avatar->text().isEmpty());
+		QVERIFY(!avatar->icon().isNull());
+		QVERIFY(!avatar->accessibleName().isEmpty());
 		QVERIFY(qAbs(avatar->mapTo(&dialog, avatar->rect().center()).y() - name->geometry().center().y()) < 10);
 		QSignalSpy change(dialog.changeAvatar, &QAction::triggered);
 		QTest::mouseClick(avatar, Qt::LeftButton);

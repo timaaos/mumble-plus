@@ -628,7 +628,8 @@ QVariant UserModel::data(const QModelIndex &idx, int role) const {
 					l << videoStatusIcon(true);
 				if (!item->isListener && p->displayStream)
 					l << videoStatusIcon(false);
-				if (!p->qbaCommentHash.isEmpty() && !item->isListener)
+				// The regular user list already exposes the bio through the avatar card.
+				if (Global::get().s.bMinimalView && !p->qbaCommentHash.isEmpty() && !item->isListener)
 					l << (item->bCommentSeen ? qiCommentSeen : qiComment);
 				if (p->bPrioritySpeaker && !item->isListener)
 					l << qiPrioritySpeaker;

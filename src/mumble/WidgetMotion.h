@@ -75,7 +75,10 @@ protected:
 					leave();
 					break;
 				}
-				if (!isVisible() || bounds != geometry()) {
+				if (m_list && m_inside && !m_pressed && isVisible() && bounds != geometry()) {
+					// Keep the current opacity across adjacent rows instead of flashing back to zero.
+					setGeometry(bounds);
+				} else if (!isVisible() || bounds != geometry()) {
 					reset();
 					setGeometry(bounds);
 					show();
@@ -339,6 +342,54 @@ private:
 	}
 	QTabBar *bar;
 	QVariantAnimation motion;
+};
+
+// Keep the exit independent of the modal event loop. Only the small panel
+// is captured, so chat and video underneath can keep painting normally.
+class PanelExit final : public QWidget {
+public:
+	explicit PanelExit(QWidget *panel, QWidget *content = nullptr)
+		: QWidget(panel->parentWidget()->parentWidget()), snapshot(panel->grab()), origin(panel->pos()),
+		  outline(panel->mask()) {
+		setObjectName(QStringLiteral("panelExit"));
+		// QDialog::exec hides an embedded editor before returning. Restore its
+		// visible portion in the snapshot without showing or refocusing it.
+		if (content) {
+			QPainter painter(&snapshot);
+			const auto offset = content->mapTo(panel, QPoint());
+			const auto visible = content->parentWidget()->rect().translated(-content->pos());
+			painter.drawPixmap(offset + visible.topLeft(), content->grab(visible));
+		}
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setAttribute(Qt::WA_NoSystemBackground);
+		setGeometry(panel->parentWidget()->geometry());
+		fade.setDuration(150);
+		fade.setStartValue(1.);
+		fade.setEndValue(0.);
+		fade.setEasingCurve(QEasingCurve::OutCubic);
+		connect(&fade, &QVariantAnimation::valueChanged, this, [this] { update(); });
+		connect(&fade, &QVariantAnimation::finished, this, &QObject::deleteLater);
+		fade.start();
+		show();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		QPainter p(this);
+		const auto opacity = fade.currentValue().toReal();
+		p.setOpacity(opacity);
+		p.fillRect(rect(), QColor(0, 0, 0, 115));
+		p.translate(origin + QPoint(0, qRound(7 * (1. - opacity))));
+		if (!outline.isEmpty())
+			p.setClipRegion(outline);
+		p.drawPixmap(0, 0, snapshot);
+	}
+
+private:
+	QPixmap snapshot;
+	QPoint origin;
+	QRegion outline;
+	QVariantAnimation fade;
 };
 
 // Paint the scrim independently, without an opacity effect that would

@@ -8,6 +8,7 @@
 
 #include <QtCore/QPointer>
 #include <QtCore/QtGlobal>
+#include <QtGui/QActionGroup>
 #include <QtNetwork/QAbstractSocket>
 #include <QtWidgets/QMainWindow>
 
@@ -118,7 +119,7 @@ private:
 	std::unique_ptr< QSplitter > m_videoSplitter;
 	std::unique_ptr< VideoPreview > m_videoPreview;
 	QMenu *m_videoMenu = nullptr;
-	QMenu *m_videoStreamsMenu = nullptr;
+	QActionGroup *m_streamActions = nullptr;
 	ScreenAudioSender *m_screenAudio = nullptr;
 	bool m_serverVideo = false;
 	bool m_desktopVideoFolded = false;

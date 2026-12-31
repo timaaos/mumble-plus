@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "ConnectDialog.h"
+#include "OutlineIcon.h"
 #include "EditorPanel.h"
 #include "LocalProfiles.h"
 #include "PanelStyle.h"
@@ -1258,7 +1259,8 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		qpbAdd->setObjectName(QStringLiteral("addServer"));
 		qpbAdd->setToolTip(tr("Add server"));
 		qpbAdd->setAccessibleName(qpbAdd->toolTip());
-		qpbAdd->setText(QStringLiteral("+  ") + qpbAdd->toolTip());
+		qpbAdd->setText(qpbAdd->toolTip());
+		OutlineIcons::bind(qpbAdd, "M5 12h14M12 5v14", 18, QPalette::HighlightedText);
 		qpbEdit->setObjectName(QStringLiteral("editServer"));
 		qpbEdit->setText(tr("Edit"));
 		qpbAdd->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
@@ -1279,7 +1281,7 @@ ConnectDialog::ConnectDialog(QWidget *p, bool autoconnect, bool embedded) : QDia
 		auto *join = new QHBoxLayout();
 		join->addWidget(connectButton(), 1);
 		auto *more = new QToolButton(this);
-		more->setText(QStringLiteral("•••"));
+		OutlineIcons::bind(more, OutlineIcons::more, 22);
 		more->setToolTip(tr("Server actions"));
 		more->setAccessibleName(more->toolTip());
 		more->setPopupMode(QToolButton::InstantPopup);
@@ -1373,6 +1375,27 @@ QPushButton *ConnectDialog::connectButton() const {
 	return m_details ? m_details->connectButton : qdbbButtonBox->button(QDialogButtonBox::Ok);
 }
 
+int ConnectDialog::execPanel(QWidget *host) {
+	gridLayout->setContentsMargins(14, 12, 14, 8);
+	auto *dismiss = new QToolButton(this);
+	dismiss->setFixedSize(34, 34);
+	dismiss->setCursor(Qt::PointingHandCursor);
+	dismiss->setAccessibleName(QCoreApplication::translate("QPlatformTheme", "Close"));
+	dismiss->setToolTip(dismiss->accessibleName());
+	dismiss->setStyleSheet(QStringLiteral("QToolButton { padding:0; border:none; background:transparent; }"
+										  "QToolButton:hover { background:palette(button); border-radius:17px; }"));
+	OutlineIcons::bind(dismiss, "M6 6l12 12M6 18 18 6", 20);
+	connect(dismiss, &QToolButton::clicked, this, &ConnectDialog::reject);
+	auto *qpbAdd = findChild< QPushButton * >(QStringLiteral("addServer"));
+	gridLayout->removeWidget(qpbAdd);
+	auto *header = new QHBoxLayout;
+	header->setSpacing(6);
+	header->addWidget(qpbAdd);
+	header->addWidget(dismiss);
+	gridLayout->addLayout(header, 1, 2, Qt::AlignTrailing | Qt::AlignVCenter);
+	return EditorPanel::run(this, host, qleSearchServername, QStringLiteral("serverChooserShade"), QSize(780, 540));
+}
+
 void ConnectDialog::setProfileBar(ChannelSidebar *bar) {
 	m_details->profileBar = bar;
 	m_details->fitWidth(window()->width(), gridLayout);
@@ -1381,12 +1404,12 @@ void ConnectDialog::setProfileBar(ChannelSidebar *bar) {
 void ConnectDialog::resizeEvent(QResizeEvent *event) {
 	QDialog::resizeEvent(event);
 	if (m_details) {
-		m_details->fitWidth(window()->width(), gridLayout);
+		m_details->fitWidth(m_details->profileBar ? window()->width() : contentsRect().marginsRemoved(gridLayout->contentsMargins()).width(), gridLayout);
 	}
 }
 
 void ConnectDialog::reject() {
-	if (!m_details) {
+	if (!m_details || !m_details->profileBar) {
 		QDialog::reject();
 	}
 }
@@ -1497,7 +1520,7 @@ void ConnectDialog::chooseServer(bool admin) {
 		return;
 	}
 	Global::get().s.qsLastServer = selectedName;
-	if (m_details) {
+	if (m_details && m_details->profileBar) {
 		qtPingTick->stop();
 		emit serverChosen();
 	} else {

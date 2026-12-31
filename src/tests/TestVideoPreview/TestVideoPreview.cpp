@@ -4,6 +4,8 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "VideoPreview.h"
+#include "SkinColors.h"
+#include <QScopedValueRollback>
 #ifdef USE_VIDEO_CODEC
 # include "VideoEncoder.h"
 # include "ScreenAudioCapture.h"
@@ -12,6 +14,8 @@
 #include "VideoLimits.h"
 
 #include <QAction>
+#include <QContextMenuEvent>
+#include <QHelpEvent>
 #include <QMediaCaptureSession>
 #include <QMenu>
 #include <QInputDialog>
@@ -163,6 +167,45 @@ private slots:
 		QVERIFY(!offer.isChecked());
 	}
 
+	void participantFocusAndProfileActions() {
+		VideoPreview preview;
+		preview.resize(800, 540);
+		preview.setParticipants({ 42 });
+		preview.updateParticipant(42, QStringLiteral("River"), {});
+		preview.showStreamOffers();
+		auto *tile = preview.findChild< QToolButton * >(QStringLiteral("participantTile"));
+		QVERIFY(tile);
+		auto *screen = preview.addRemoteVideo(QStringLiteral("Screen"));
+		QCoreApplication::processEvents();
+		const QPoint pos = tile->rect().center();
+		const QPoint global = tile->mapToGlobal(pos);
+		QSignalSpy hover(&preview, &VideoPreview::participantHovered);
+		QHelpEvent help(QEvent::ToolTip, pos, global);
+		QApplication::sendEvent(tile, &help);
+		QCOMPARE(hover.size(), 1);
+		QCOMPARE(hover.first().at(0).toUInt(), 42u);
+		QCOMPARE(hover.first().at(2).toPoint(), global);
+		QSignalSpy menu(&preview, &VideoPreview::participantMenuRequested);
+		QContextMenuEvent context(QContextMenuEvent::Mouse, pos, global);
+		QApplication::sendEvent(tile, &context);
+		QCOMPARE(menu.size(), 1);
+		QCOMPARE(menu.first().at(0).toUInt(), 42u);
+		QCOMPARE(menu.first().at(1).toPoint(), global);
+		QVERIFY(!tile->isChecked());
+		QTest::mouseClick(tile, Qt::LeftButton);
+		QCoreApplication::processEvents();
+		QVERIFY(tile->isChecked() && !screen->isVisible());
+		preview.setParticipants({ 42, 55 });
+		QTest::keyClick(tile, Qt::Key_Space);
+		QCoreApplication::processEvents();
+		QVERIFY(!tile->isChecked() && screen->isVisible());
+		QTest::mouseClick(tile, Qt::LeftButton);
+		preview.setParticipants({ 55 });
+		QCoreApplication::processEvents();
+		QVERIFY(screen->isVisible());
+		QVERIFY(preview.findChild< QToolButton * >(QStringLiteral("participantTile"))->isVisible());
+	}
+
 	void participantGridCentersWidescreenTilesAndAvatar() {
 		VideoPreview preview;
 		preview.resize(900, 640);
@@ -263,6 +306,8 @@ private slots:
 		QVERIFY(first.isChecked());
 		QVERIFY(!second.isChecked());
 		QVERIFY(!preview.pauseStalledVideo(primary));
+		QTest::mouseClick(primary, Qt::LeftButton);
+		QCoreApplication::processEvents();
 		for (auto *tile : preview.findChildren< QToolButton * >(QStringLiteral("streamOffer"))) {
 			if (tile->isVisible()) {
 				QVERIFY(tile->accessibleName().contains(QStringLiteral("Connection interrupted")));
@@ -359,6 +404,9 @@ private slots:
 		QTest::mouseClick(local, Qt::LeftButton);
 		QCoreApplication::processEvents();
 		QVERIFY(local->width() > width);
+		QVERIFY(!remote->isVisible());
+		QTest::mouseClick(local, Qt::LeftButton);
+		QCoreApplication::processEvents();
 		QVERIFY(remote->isVisible());
 		QTest::mouseClick(remote, Qt::LeftButton);
 		QCoreApplication::processEvents();
@@ -384,32 +432,11 @@ private slots:
 		QTest::mouseClick(videos.last(), Qt::LeftButton);
 		QCoreApplication::processEvents();
 		QCOMPARE(scroll->verticalScrollBar()->value(), 0);
-		QVERIFY(videos.last()->width() > videos.first()->width());
-		auto *strip = preview.findChild< QScrollArea * >(QStringLiteral("videoThumbnailStrip"));
-		QVERIFY(strip && strip->horizontalScrollBar()->maximum() > 0);
-		for (int i = 1; i < videos.size() - 1; ++i)
-			QVERIFY(videos[i]->parentWidget()->x() > videos[i - 1]->parentWidget()->x());
-		auto *lastControl = videos.at(14)->parentWidget()->findChild< QToolButton * >();
-		QVERIFY(lastControl);
-		QCOMPARE(lastControl->focusPolicy(), Qt::StrongFocus);
-		lastControl->setFocus();
+		QVERIFY(videos.last()->isVisible());
+		for (int i = 0; i < videos.size() - 1; ++i)
+			QVERIFY(!videos[i]->isVisible());
+		QTest::mouseClick(videos.last(), Qt::LeftButton);
 		QCoreApplication::processEvents();
-		QVERIFY(strip->viewport()->rect().contains(lastControl->mapTo(strip->viewport(), lastControl->rect().center())));
-		strip->horizontalScrollBar()->setValue(0);
-		QWheelEvent wheel(QPointF(10, 10), QPointF(10, 10), {}, QPoint(0, -120), Qt::NoButton,
-						  Qt::NoModifier, Qt::NoScrollPhase, false);
-		QApplication::sendEvent(strip->viewport(), &wheel);
-		QVERIFY(strip->horizontalScrollBar()->value() > 0);
-		QCOMPARE(scroll->verticalScrollBar()->value(), 0);
-		strip->horizontalScrollBar()->setValue(strip->horizontalScrollBar()->maximum());
-		QTest::mouseClick(videos.at(14), Qt::LeftButton);
-		QCoreApplication::processEvents();
-		QVERIFY(videos.at(14)->isVisible());
-		QVERIFY(videos.at(14)->width() > videos.first()->width());
-		QVERIFY(videos.first()->width() >= 100);
-		QTest::mouseClick(videos.at(14), Qt::LeftButton);
-		QCoreApplication::processEvents();
-		QVERIFY(!strip->isVisible());
 		for (auto *video : videos) {
 			QVERIFY(video->isVisible());
 			QCOMPARE(video->parentWidget()->parentWidget(), scroll->widget());
@@ -493,12 +520,16 @@ private slots:
 		QTest::mouseClick(first, Qt::LeftButton);
 		QCoreApplication::processEvents();
 		QVERIFY(first->width() > gridWidth);
-		QVERIFY(second->isVisible() && third->isVisible());
-		QVERIFY(first->height() > 3 * second->height());
-		QVERIFY(qAbs(9 * second->width() - 16 * second->height()) <= 16);
+		QVERIFY(!second->isVisible() && !third->isVisible());
+		preview.setParticipants({ 42 });
+		auto *participant = preview.findChild< QWidget * >(QStringLiteral("participantTile"));
+		QVERIFY(participant && !participant->isVisible());
 		QVERIFY(first->parentWidget()->findChild< QToolButton * >(QStringLiteral("popOut")));
 		preview.removeRemoteVideo(first);
 		QVERIFY(!first->isVisible());
+		QCoreApplication::processEvents();
+		QVERIFY(participant->isVisible());
+		preview.setParticipants({});
 		QCoreApplication::processEvents();
 		QVERIFY(second->isVisible() && third->isVisible());
 		QCOMPARE(second->height(), third->height());
@@ -1046,7 +1077,7 @@ private slots:
 		QCOMPARE(*recovered, last);
 	}
 
-	void gridFocusKeepsOtherFeedsVisible() {
+	void gridFocusShowsOnlySelectedFeed() {
 		VideoPreview preview;
 		preview.resize(720, 420);
 		preview.showGridDemo();
@@ -1059,16 +1090,14 @@ private slots:
 		tile->click();
 		QCoreApplication::processEvents();
 		QVERIFY(tile->width() > gridWidth);
-		for (auto *other : tiles) {
-			QVERIFY(other->isVisible());
-			if (other == tile)
-				QVERIFY(qAbs(9 * other->width() - 21 * other->height()) < 21);
-			else
-				QCOMPARE(other->geometry(), other->parentWidget()->rect());
-		}
+		for (auto *other : tiles)
+			QCOMPARE(other->isVisible(), other == tile);
+		QVERIFY(qAbs(9 * tile->width() - 21 * tile->height()) < 21);
 		tile->click();
 		QCoreApplication::processEvents();
 		QCOMPARE(tile->width(), gridWidth);
+		for (auto *other : tiles)
+			QVERIFY(other->isVisible());
 		auto *portrait = tiles.at(1);
 		portrait->click();
 		QCoreApplication::processEvents();
@@ -1096,6 +1125,19 @@ private slots:
 		QVERIFY(!preview.screenAction()->isChecked());
 		QVERIFY(!preview.isSharing());
 		QCOMPARE(requested.size(), 0);
+	}
+
+	void sharingIconsFollowTheme() {
+		VideoPreview preview;
+		QScopedValueRollback< QColor > restore(SkinColors::icon);
+		for (const QColor &ink : { QColor(Qt::red), QColor(Qt::blue) }) {
+			SkinColors::icon = ink;
+			preview.refreshShareIcons();
+			for (auto *action : { preview.cameraAction(), preview.screenAction() }) {
+				const auto image = action->icon().pixmap(QSize(48, 48), 1.0).toImage();
+				QCOMPARE(image.pixelColor(4, 20), ink);
+			}
+		}
 	}
 
 	void sharingControlsRemainAvailableWhileWatching() {

@@ -73,7 +73,6 @@
 #	include "VideoPreview.h"
 #	ifdef USE_VIDEO_CODEC
 #		include "ScreenAudio.h"
-#include "SkinColors.h"
 #	endif
 #	include <QtWidgets/QSplitter>
 #	include <QtWidgets/QTabBar>
@@ -552,7 +551,7 @@ void MainWindow::setupGui() {
 	layout->setSpacing(0);
 	m_contentTabs = new QTabBar(content);
 	m_contentTabs->setDrawBase(false);
-	m_contentTabs->setStyleSheet(QStringLiteral("QTabBar::tab { border: none; }"));
+	m_contentTabs->setStyleSheet(PanelStyle::contentTabs(false));
 	m_contentTabs->addTab(tr("Chat"));
 	m_contentTabs->addTab(tr("Video"));
 	new WidgetMotion::TabIndicator(m_contentTabs);
@@ -562,7 +561,7 @@ void MainWindow::setupGui() {
 	placeholderText->setAlignment(Qt::AlignCenter);
 	m_videoHint = placeholderText;
 	m_videoHint->setObjectName(QStringLiteral("videoSourcePicker"));
-	m_videoHint->setStyleSheet(QStringLiteral("QLabel#videoSourcePicker { background: palette(base); border-radius: 10px; }"));
+	m_videoHint->setStyleSheet(QStringLiteral("QLabel#videoSourcePicker { background: palette(base); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }"));
 	m_videoHint->hide();
 	m_divider = new CompactDivider(*this, *qdwLog, *m_contentTabs, [this]() { updateCompactLayout(); });
 	layout->addWidget(m_contentTabs);
@@ -656,12 +655,12 @@ void MainWindow::setupGui() {
 		panel->setChecked(!m_desktopVideoFolded);
 		m_videoPreview->setGridFolded(m_desktopVideoFolded);
 	});
-	m_videoStreamsMenu = videoMenu->addMenu(tr("Channel streams"));
-	connect(m_videoStreamsMenu, &QMenu::triggered, this, [this, panel](QAction *stream) {
+	m_streamActions = new QActionGroup(this);
+	m_streamActions->setExclusive(false);
+	connect(m_streamActions, &QActionGroup::triggered, this, [this, panel](QAction *stream) {
 		if (!m_compact && m_desktopVideoFolded && stream->isChecked())
 			panel->trigger();
 	});
-	m_videoStreamsMenu->menuAction()->setVisible(false);
 	connect(videoMenu, &QMenu::aboutToShow, this, [this, panel]() {
 		panel->setVisible(!m_compact);
 	});
@@ -672,11 +671,10 @@ void MainWindow::setupGui() {
 		m_contentTabs->setCurrentIndex(0);
 		updateCompactLayout();
 		pmModel->clearVideoStream();
-		for (auto *action : m_videoStreamsMenu->actions())
+		for (auto *action : m_streamActions->actions())
 			action->setChecked(false);
 		m_videoPreview->setSharingAvailable(false);
-		m_videoStreamsMenu->clear();
-		m_videoStreamsMenu->menuAction()->setVisible(false);
+		qDeleteAll(m_streamActions->actions());
 	});
 	connect(m_videoPreview.get(), &VideoPreview::sourceRequested, this, [this, panel]() {
 		if (!m_compact && m_desktopVideoFolded)
@@ -694,12 +692,7 @@ void MainWindow::setupGui() {
 	auto *camera = m_videoPreview->cameraAction();
 	auto refreshShare = [shareButton, screen, camera]() {
 		shareButton->setVisible(screen->isVisible() || camera->isVisible());
-		auto colors = shareButton->palette();
-		colors.setColor(QPalette::ButtonText, SkinColors::icon);
-		const bool active = screen->isChecked() || camera->isChecked();
-		shareButton->setIcon(VideoPreview::controlIcon(camera->isChecked() && !screen->isChecked()
-														? VideoPreview::ControlIcon::Camera : VideoPreview::ControlIcon::Screen,
-													colors, active));
+		shareButton->setIcon(camera->isChecked() && !screen->isChecked() ? camera->icon() : screen->icon());
 		shareButton->setToolTip(screen->toolTip() + QLatin1Char('\n') + camera->toolTip());
 		shareButton->setAccessibleName(screen->text() + QStringLiteral(", ") + camera->text());
 	};
@@ -717,6 +710,25 @@ void MainWindow::setupGui() {
 
 	pmModel = new UserModel(qtvUsers);
 #ifdef USE_VIDEO
+	connect(m_videoPreview.get(), &VideoPreview::participantHovered, this,
+			[this](unsigned int session, QWidget *tile, QPoint globalPosition) {
+				if (auto *user = ClientUser::get(session))
+					ProfileCard::display(tile, pmModel->index(user), user, globalPosition, false);
+			});
+	connect(m_videoPreview.get(), &VideoPreview::participantMenuRequested, this,
+			[this](unsigned int session, QPoint globalPosition) {
+				auto *user = ClientUser::get(session);
+				if (!user)
+					return;
+				const auto index = pmModel->index(user);
+				if (!index.isValid())
+					return;
+				qtvUsers->setCurrentIndex(index);
+				qpContextPosition = QPoint();
+				cuContextUser = user;
+				qmUser->exec(globalPosition);
+				cuContextUser.clear();
+			});
 	auto *roster = new QTimer(this);
 	roster->setSingleShot(true);
 	auto scheduleRoster = [roster]() {
@@ -1186,6 +1198,10 @@ void MainWindow::refreshThemeIcons() {
 	qaMoveBack->setIcon(QIcon(QLatin1String("skin:arrow_left.svg")));
 	m_titleBar->refreshIcons();
 	pmModel->refreshIcons();
+#ifdef USE_VIDEO
+	if (m_videoPreview)
+		m_videoPreview->refreshShareIcons();
+#endif
 	updateSidebarAvatar();
 	m_sidebar->update();
 	qtvUsers->viewport()->update();
@@ -1964,15 +1980,12 @@ void MainWindow::setupView(bool toggle_minimize) {
 	const bool framed = showit && Global::get().s.bSidebarLayout;
 	qtvUsers->setProfileClearance(showit && !m_compact ? ChannelSidebar::ProfileClearance : 0);
 	qtvUsers->setStyleSheet(framed ? PanelStyle::tree() : QString());
-	for (QWidget *view : { static_cast<QWidget *>(qteLog), static_cast<QWidget *>(qteChat) }) {
-		const auto corners = view == qteLog
-			? QStringLiteral("border-top-left-radius: 9px; border-top-right-radius: 9px;")
-			: QStringLiteral("border-bottom-left-radius: 9px; border-bottom-right-radius: 9px;");
-		view->setStyleSheet(framed ? QStringLiteral("QTextBrowser#qteLog, QTextEdit#qteChat { border: none; "
-													"border-radius: 0; margin: 0; padding: 5px 7px; %1 }").arg(corners)
-									 + PanelStyle::scrollBars()
-								   : QString());
-	}
+	bool attached = false;
+#ifdef USE_VIDEO
+	attached = m_compact && m_serverVideo;
+#endif
+	qteLog->setStyleSheet(framed ? PanelStyle::chat(false, attached) : QString());
+	qteChat->setStyleSheet(framed ? PanelStyle::chat(true, false) : QString());
 	qteChat->setMinimumHeight(framed ? m_sidebar->profileHeight() : 0);
 	qteChat->updateGeometry();
 	qtIconToolbar->toggleViewAction()->setVisible(!Global::get().s.bSidebarLayout);
@@ -3158,8 +3171,15 @@ void MainWindow::updateCompactLayout() {
 	const bool folded   = showTabs && m_divider->folded();
 	if (m_contentTabs->property("folded").toBool() != folded) {
 		m_contentTabs->setProperty("folded", folded);
-		m_contentTabs->setStyleSheet(folded ? QStringLiteral("QTabBar::tab, QTabBar::tab:selected { background: palette(base); color: palette(text); border: none; } QTabBar::tab:hover { background: palette(button); }")
-			: QStringLiteral("QTabBar::tab { border: none; }"));
+		m_contentTabs->setStyleSheet(PanelStyle::contentTabs(folded));
+	}
+	if (m_contentTabs->property("attached").toBool() != showTabs) {
+		m_contentTabs->setProperty("attached", showTabs);
+		qteLog->setStyleSheet(sidebar ? PanelStyle::chat(false, showTabs) : QString());
+		m_videoPreview->setStyleSheet(showTabs
+			? QStringLiteral("QWidget#VideoPreview { background:palette(base); border-bottom-left-radius:10px; "
+							 "border-bottom-right-radius:10px; }")
+			: QStringLiteral("QWidget#VideoPreview { background:palette(base); border-radius:10px; }"));
 	}
 	const bool video  = m_serverVideo && compact && !folded && m_contentTabs->currentIndex() == 1;
 	m_contentTabs->setVisible(showTabs);
@@ -4634,8 +4654,8 @@ void MainWindow::openServerConnectDialog(bool autoconnect) {
 	}
 
 	// Keep the current channel available when choosing another server mid-call.
-	ConnectDialog chooser(this, autoconnect);
-	if (chooser.exec() == QDialog::Accepted) {
+	ConnectDialog chooser(this, autoconnect, true);
+	if (chooser.execPanel(this) == QDialog::Accepted) {
 		connectToSelection(chooser);
 	}
 	updateFavoriteButton();
@@ -4785,7 +4805,7 @@ void MainWindow::showProfileMenu(ChannelSidebar *bar) {
 	auto *create  = menu.addAction(outlineIcon("M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20a7 6 0 0 1 14 0M19 8v6m-3-3h6",
 											   palette().highlight().color()),
 								   tr("Create profile…"));
-	auto *restore = menu.addAction(outlineIcon("M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5", palette().highlight().color()),
+	auto *restore = menu.addAction(outlineIcon("M12 15V3m-5 5 5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3", palette().highlight().color()),
 								   tr("Import profile…"));
 	auto rect     = bar->profileRect();
 	QPoint pos    = bar->profileAtTop()

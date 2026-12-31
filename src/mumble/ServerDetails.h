@@ -58,8 +58,7 @@ public:
 	void fitWidth(int width, QGridLayout *grid) {
 		const bool wide        = width >= ChannelSidebar::CompactWidth;
 		const int sidebarWidth = qBound(260, parentWidget()->width() - 340, 306);
-		m_add->setText(width - (wide ? sidebarWidth + 10 : 0) < 360 ? QStringLiteral("+")
-																	: QStringLiteral("+  ") + m_add->toolTip());
+		m_add->setText(width - (wide ? sidebarWidth + 10 : 0) < 360 ? QString() : m_add->toolTip());
 		if (wide) {
 			setFixedWidth(sidebarWidth);
 		}

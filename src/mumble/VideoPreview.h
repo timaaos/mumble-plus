@@ -67,6 +67,7 @@ public:
 	QAction *cameraAction() const { return m_cameraShare.control; }
 	void previewCamera();
 	void showGridDemo();
+	void refreshShareIcons();
 	void setSharingAvailable(bool available);
 	void setTcpTransport(bool tcp);
 	void setDestination(unsigned int channel, const QString &name);
@@ -91,6 +92,8 @@ public:
 	bool isSharing() const;
 
 signals:
+	void participantHovered(unsigned int session, QWidget *tile, QPoint globalPosition);
+	void participantMenuRequested(unsigned int session, QPoint globalPosition);
 	void previewVisible(bool visible);
 	void sourceRequested();
 	void remotePlaybackStopped();
@@ -128,9 +131,7 @@ private:
 	QScrollArea m_scroll;
 	QWidget m_sources;
 	QGridLayout m_sourceLayout;
-	QScrollArea m_strip;
-	QWidget m_thumbnails;
-	QHBoxLayout m_thumbnailLayout;
+	QWidget m_hiddenTiles;
 	VideoSurface m_video;
 	VideoSurface m_cameraVideo;
 	QLabel m_cameraStatus;
@@ -151,6 +152,7 @@ private:
 	};
 	QList< StreamSlot > m_offers;
 	QMap< unsigned int, QToolButton * > m_participants;
+	QToolButton *m_focusedParticipant = nullptr;
 	VideoSurface *m_focusedVideo = nullptr;
 	QWidget m_grid;
 	QGridLayout m_gridLayout;

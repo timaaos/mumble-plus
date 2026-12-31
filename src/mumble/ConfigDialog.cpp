@@ -12,6 +12,7 @@
 #include "AudioOutput.h"
 #include "AudioStats.h"
 #include "Avatar.h"
+#include "ChannelSidebar.h"
 #include "Global.h"
 
 #include <QApplication>
@@ -21,6 +22,7 @@
 #include <QGraphicsView>
 #include <QGroupBox>
 #include <QKeyEvent>
+#include <QMainWindow>
 #include <QMenu>
 #include <QPropertyAnimation>
 #include <QRadioButton>
@@ -149,43 +151,9 @@ private:
 	int m_direction = 1;
 };
 
-// Keep the exit independent of the modal event loop. Only the small panel
-// is captured, so chat and video underneath can keep painting normally.
-class SettingsExit final : public QWidget {
-public:
-	explicit SettingsExit(QWidget *panel)
-		: QWidget(panel->parentWidget()->parentWidget()), snapshot(panel->grab()), origin(panel->pos()) {
-		setAttribute(Qt::WA_TransparentForMouseEvents);
-		setAttribute(Qt::WA_NoSystemBackground);
-		setGeometry(parentWidget()->rect());
-		fade.setDuration(150);
-		fade.setStartValue(1.);
-		fade.setEndValue(0.);
-		fade.setEasingCurve(QEasingCurve::OutCubic);
-		connect(&fade, &QVariantAnimation::valueChanged, this, [this] { update(); });
-		connect(&fade, &QVariantAnimation::finished, this, &QObject::deleteLater);
-		show();
-		fade.start();
-	}
-
-protected:
-	void paintEvent(QPaintEvent *) override {
-		QPainter p(this);
-		const auto opacity = fade.currentValue().toReal();
-		p.setOpacity(opacity);
-		p.fillRect(rect(), QColor(0, 0, 0, 115));
-		p.drawPixmap(origin + QPoint(0, qRound(7 * (1. - opacity))), snapshot);
-	}
-
-private:
-	QPixmap snapshot;
-	QPoint origin;
-	QVariantAnimation fade;
-};
-
 void fadeSettings(QWidget *panel) {
 	if (panel->isVisible() && panel->style()->styleHint(QStyle::SH_Widget_Animate))
-		new SettingsExit(panel);
+		new WidgetMotion::PanelExit(panel);
 }
 
 // The editor owns the controls and their signal connections. Only the
@@ -947,7 +915,8 @@ ConfigDialog::ConfigDialog(QWidget *p) : QDialog(p) {
 	pageButtonBox->hide();
 	resetMenu->setAccessibleName(resetMenu->text());
 	resetMenu->setToolTip(resetMenu->text());
-	resetMenu->setText(QStringLiteral("•••"));
+	resetMenu->setText(QString());
+	resetMenu->setIconSize(QSize(22, 22));
 	resetMenu->setFixedSize(36, 36);
 	resetMenu->setStyleSheet(QStringLiteral("QToolButton {background:transparent; border:none; padding:0;} "
 											"QToolButton::menu-indicator {image:none;width:0;}"));
@@ -1132,12 +1101,25 @@ void ConfigDialog::animatePage(QWidget *page, int direction) {
 }
 
 void ConfigDialog::positionPanel() {
-	m_shade->setGeometry(m_shade->parentWidget()->rect());
+	auto bounds = m_shade->parentWidget()->rect();
+	const bool compact = bounds.width() < ChannelSidebar::CompactWidth;
+	if (compact) {
+		auto *window = qobject_cast< QMainWindow * >(m_shade->parentWidget());
+		auto *bar = window ? window->menuWidget() : nullptr;
+		if (bar && bar->isVisible())
+			bounds.setTop(bar->geometry().bottom() + 1);
+	}
+	m_shade->setGeometry(bounds);
 	const QSize available = m_shade->size();
-	const int inset = available.width() <= 540 || available.height() < 540 ? 0 : qMin(32, available.height() / 25);
+	const int inset = compact || available.height() < 540 ? 0 : qMin(32, available.height() / 25);
 	const int limit = available.height() - 2 * inset;
-	QSize size(available.width() <= 540 ? available.width() : 454, qMin(636, limit));
-	if (m_confirm) {
+	QSize size(454, qMin(636, limit));
+	if (compact && !m_confirm) {
+		size = available;
+		auto *page = qobject_cast< QScrollArea * >(qswPages->currentWidget());
+		if (page && page->widget() && page->widget()->contentsMargins().bottom())
+			page->widget()->setContentsMargins(0, 0, 0, 0);
+	} else if (m_confirm) {
 		size.setWidth(qMin(454, available.width()));
 		const int message = m_confirm->heightForWidth(size.width());
 		size.setHeight(
@@ -1202,7 +1184,7 @@ int ConfigDialog::execPanel() {
 			(backButton->isVisible() ? backButton : m_searchButton)->setFocus();
 	});
 	(m_searching ? static_cast< QWidget * >(searchSettings) : m_searchButton)->setFocus();
-	if (style()->styleHint(QStyle::SH_Widget_Animate) && height() < host->height()) {
+	if (style()->styleHint(QStyle::SH_Widget_Animate) && height() < m_shade->height()) {
 		auto *enter = new QPropertyAnimation(this, "pos", this);
 		enter->setStartValue(pos() + QPoint(0, 9));
 		enter->setEndValue(pos());
@@ -1351,6 +1333,7 @@ void ConfigDialog::setPanelColors(const QPalette &colors) {
 	m_searchButton->setIcon(icon);
 	searchSettings->findChild< QAction * >(QStringLiteral("searchMagnifier"))->setIcon(icon);
 	backButton->setIcon(outlineIcon(backPath, ink));
+	resetMenu->setIcon(outlineIcon(OutlineIcons::more, ink));
 	pageTitle->setStyleSheet(
 		QStringLiteral("background:transparent; color:%1; font-size:17px; font-weight:600; padding-left:8px;")
 			.arg(ink.name()));
@@ -1374,7 +1357,10 @@ void ConfigDialog::paintEvent(QPaintEvent *) {
 	painter.setRenderHint(QPainter::Antialiasing);
 	painter.setBrush(m_panelBackground);
 	painter.setPen(Qt::NoPen);
-	painter.drawRoundedRect(rect(), 16, 16);
+	if (mask().isEmpty())
+		painter.drawRect(rect());
+	else
+		painter.drawRoundedRect(rect(), 16, 16);
 }
 
 void ConfigDialog::updateNavigation() {
@@ -1423,6 +1409,10 @@ void ConfigDialog::resizeEvent(QResizeEvent *event) {
 }
 
 void ConfigDialog::updatePanelMask() {
+	if (m_shade && m_shade->width() < ChannelSidebar::CompactWidth && !m_confirm) {
+		clearMask();
+		return;
+	}
 	QRectF bounds(rect());
 	if (m_category >= 0 && !m_confirm && !m_dirty) {
 		auto *page = qobject_cast< QScrollArea * >(qswPages->currentWidget());

@@ -493,10 +493,9 @@ namespace server {
 															+ ": ACL does not apply to anyone");
 						}
 						if (grantPriv == 0 && revokePriv == 0) {
-							// This ACL doesn't do anything
-							throw ::mdb::MigrationException("On server " + std::to_string(serverID) + ", channel "
-															+ std::to_string(channelID)
-															+ ": ACL does not have any effect on permissions");
+							// Legacy servers could save empty rules. Skip only these rows and
+							// preserve the original priorities of all effective ACLs.
+							continue;
 						}
 
 						m_sql << "INSERT INTO \"" << NAME << "\" (\"" << column::server_id << "\", \""

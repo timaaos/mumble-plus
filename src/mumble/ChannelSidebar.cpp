@@ -15,6 +15,28 @@
 #include <QPainterPath>
 #include <QScrollBar>
 
+namespace {
+void setupProfileControl(QToolButton *button) {
+	button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	button->setIconSize(QSize(20, 20));
+	button->setFixedSize(32, 32);
+	button->setAutoRaise(true);
+	button->setCursor(Qt::PointingHandCursor);
+	button->setMask(QRegion(button->rect(), QRegion::Ellipse));
+	button->setStyleSheet(QStringLiteral(
+		"QToolButton { background:transparent; border:none; border-radius:16px; padding:0; margin:0; }"
+		"QToolButton::menu-indicator { width:0; height:0; image:none; }"));
+}
+} // namespace
+
+QToolButton *ChannelSidebar::addSharingButton() {
+	auto *button = new QToolButton(&m_panel);
+	setupProfileControl(button);
+	button->setPopupMode(QToolButton::InstantPopup);
+	m_controls.insertWidget(3, button);
+	return button;
+}
+
 ChannelSidebar::ChannelSidebar(QTreeView &users, QAction &mute, QAction &deafen, QAction &settings, QWidget *parent)
 	: ChannelSidebar(&users, mute, deafen, settings, parent) {
 }
@@ -63,14 +85,10 @@ ChannelSidebar::ChannelSidebar(QTreeView *users, QAction &mute, QAction &deafen,
 	m_mute.setDefaultAction(&mute);
 	m_deafen.setDefaultAction(&deafen);
 	m_settings.setDefaultAction(&settings);
-	for (QToolButton *button : { &m_mute, &m_deafen, &m_settings }) {
-		button->setToolButtonStyle(Qt::ToolButtonIconOnly);
-		button->setIconSize(QSize(20, 20));
-		button->setFixedSize(30, 34);
-		button->setAutoRaise(true);
-	}
+	for (QToolButton *button : { &m_mute, &m_deafen, &m_settings })
+		setupProfileControl(button);
 	m_controls.setContentsMargins(8 + m_avatar.width() + 4, 6, 4, 6);
-	m_controls.setSpacing(2);
+	m_controls.setSpacing(0);
 	m_controls.addLayout(&m_labels, 1);
 	m_controls.addWidget(&m_mute);
 	m_controls.addWidget(&m_deafen);

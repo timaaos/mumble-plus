@@ -9887,8 +9887,8 @@ See &lt;a href=&quot;https://github.com/mumble-voip/mumble&quot;&gt;the project 
 <context>
     <name>ShortcutTargetWidget</name>
     <message>
-        <source>...</source>
-        <translation>...</translation>
+        <source>Edit target</source>
+        <translation>Изменить цель</translation>
     </message>
     <message>
         <source>, </source>

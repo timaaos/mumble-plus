@@ -366,6 +366,7 @@ public:
 	unsigned short usPort;
 	ConnectDialog(QWidget *parent, bool autoconnect, bool embedded = false);
 	~ConnectDialog();
+	int execPanel(QWidget *host);
 
 #ifdef USE_ZEROCONF
 protected:

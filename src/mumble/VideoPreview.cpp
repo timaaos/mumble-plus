@@ -26,6 +26,7 @@ extern "C" {
 #include <QShowEvent>
 #include <QCameraDevice>
 #include <QGuiApplication>
+#include <QHelpEvent>
 #include <QHideEvent>
 #include <QInputDialog>
 #include <QMediaDevices>
@@ -39,7 +40,6 @@ extern "C" {
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QMouseEvent>
-#include <QWheelEvent>
 #include <QToolButton>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
@@ -434,7 +434,7 @@ protected:
 		if (!status.isNull())
 			status.paint(&painter, QRect(width() - 26, 6, 20, 20));
 		const int line = fontMetrics().height();
-		const int edge = qBound(1, qMin(width() - 16, height() - line - 18), 96);
+		const int edge = qBound(1, qMin(width() - 16, height() - line - 18), isChecked() ? 180 : 96);
 		const int top = (height() - edge - line - 6) / 2;
 		icon().paint(&painter, QRect((width() - edge) / 2, top, edge, edge));
 		const QRect caption(8, top + edge + 6, qMax(0, width() - 16), line);
@@ -616,7 +616,7 @@ QIcon VideoPreview::controlIcon(ControlIcon type, const QPalette &palette, bool 
 VideoPreview::VideoPreview(QWidget *parent)
 	: QWidget(parent), m_session(this), m_cameraSession(this), m_screen(this), m_window(this), m_camera(this),
 	  m_scroll(this), m_sources(this), m_sourceLayout(&m_sources),
-	  m_strip(&m_sources), m_thumbnails(&m_strip), m_thumbnailLayout(&m_thumbnails), m_video(this), m_cameraVideo(this), m_cameraStatus(this),
+	  m_hiddenTiles(&m_sources), m_video(this), m_cameraVideo(this), m_cameraStatus(this),
 	  m_status(this),
 	  m_grid(this), m_gridLayout(&m_grid), m_layout(this) {
 	setObjectName(QLatin1String("VideoPreview"));
@@ -677,18 +677,7 @@ VideoPreview::VideoPreview(QWidget *parent)
 	m_scroll.viewport()->installEventFilter(this);
 	m_sources.setAutoFillBackground(false);
 	m_scroll.viewport()->setAutoFillBackground(false);
-	m_strip.setObjectName(QStringLiteral("videoThumbnailStrip"));
-	m_strip.setFrameShape(QFrame::NoFrame);
-	m_strip.setWidgetResizable(true);
-	m_strip.viewport()->installEventFilter(this);
-	m_strip.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-	m_strip.setWidget(&m_thumbnails);
-	m_thumbnails.setAutoFillBackground(false);
-	m_strip.viewport()->setAutoFillBackground(false);
-	m_thumbnailLayout.setContentsMargins(0, 0, 0, 0);
-	m_thumbnailLayout.setSpacing(6);
-	m_thumbnailLayout.setAlignment(Qt::AlignHCenter);
-	m_strip.hide();
+	m_hiddenTiles.hide();
 	m_layout.addWidget(&m_scroll, 1);
 	layoutRemoteVideos();
 	m_sourceLayout.setSpacing(6);
@@ -920,20 +909,17 @@ void VideoPreview::layoutTiles(QPushButton *focused) {
 	while (auto *item = m_gridLayout.takeAt(0))
 		delete item;
 	const int columns = width() < 340 ? 2 : 3;
-	m_gridLayout.setRowStretch(0, focused ? 3 : 1);
-	m_gridLayout.setRowStretch(1, 1);
+	m_gridLayout.setRowStretch(0, 1);
+	m_gridLayout.setRowStretch(1, focused ? 0 : 1);
 	m_gridLayout.setRowStretch(2, !focused && columns == 2 ? 1 : 0);
 	int position = 0;
-	if (focused)
-		m_gridLayout.addWidget(focused->parentWidget(), 0, 0, 1, static_cast< int >(m_tiles.size()) - 1);
 	for (auto *tile : m_tiles) {
-		static_cast< VideoTile * >(tile->parentWidget())->setFocused(tile == focused);
-		if (tile == focused)
+		auto *cell = static_cast< VideoTile * >(tile->parentWidget());
+		cell->setFocused(tile == focused);
+		cell->setVisible(!focused || tile == focused);
+		if (focused && tile != focused)
 			continue;
-		if (focused)
-			m_gridLayout.addWidget(tile->parentWidget(), 1, position);
-		else
-			m_gridLayout.addWidget(tile->parentWidget(), position / columns, position % columns);
+		m_gridLayout.addWidget(cell, position / columns, position % columns);
 		++position;
 	}
 }
@@ -1017,6 +1003,8 @@ void VideoPreview::setParticipants(const QSet< unsigned int > &sessions) {
 			++it;
 			continue;
 		}
+		if (m_focusedParticipant == it.value())
+			m_focusedParticipant = nullptr;
 		delete it.value();
 		it = m_participants.erase(it);
 		changed = true;
@@ -1026,8 +1014,18 @@ void VideoPreview::setParticipants(const QSet< unsigned int > &sessions) {
 			continue;
 		auto *tile = new ParticipantTile(&m_sources);
 		tile->setObjectName(QStringLiteral("participantTile"));
-		tile->setAttribute(Qt::WA_TransparentForMouseEvents);
-		tile->setFocusPolicy(Qt::NoFocus);
+		tile->setFocusPolicy(Qt::StrongFocus);
+		tile->setCursor(Qt::PointingHandCursor);
+		tile->setCheckable(true);
+		tile->installEventFilter(this);
+		tile->setContextMenuPolicy(Qt::CustomContextMenu);
+		connect(tile, &QToolButton::clicked, this, [this, tile](bool checked) {
+			m_focusedParticipant = checked ? tile : nullptr;
+			layoutRemoteVideos();
+		});
+		connect(tile, &QToolButton::customContextMenuRequested, this, [this, tile, session](QPoint pos) {
+			emit participantMenuRequested(session, tile->mapToGlobal(pos));
+		});
 		tile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
 		m_participants.insert(session, tile);
 		tile->show();
@@ -1215,6 +1213,13 @@ void VideoPreview::toggleWindow(VideoSurface *video) {
 }
 
 bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
+	if (event->type() == QEvent::ToolTip) {
+		auto *tile = qobject_cast< QToolButton * >(object);
+		if (tile && tile->objectName() == QStringLiteral("participantTile")) {
+			emit participantHovered(m_participants.key(tile), tile, static_cast< QHelpEvent * >(event)->globalPos());
+			return true;
+		}
+	}
 	if (event->type() == QEvent::KeyPress) {
 		auto *pane = qobject_cast< QWidget * >(object);
 		auto *key = static_cast< QKeyEvent * >(event);
@@ -1238,23 +1243,8 @@ bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
 			}
 		}
 	}
-	if (event->type() == QEvent::FocusIn) {
-		auto *button = qobject_cast< QToolButton * >(object);
-		if (button && m_thumbnails.isAncestorOf(button))
-			m_strip.ensureWidgetVisible(button, 4, 0);
-	}
 	if (object == m_scroll.viewport() && event->type() == QEvent::Resize)
 		QTimer::singleShot(0, this, &VideoPreview::layoutRemoteVideos);
-	if (object == m_strip.viewport() && event->type() == QEvent::Wheel) {
-		auto *wheel = static_cast< QWheelEvent * >(event);
-		auto *bar = m_strip.horizontalScrollBar();
-		const auto delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() : wheel->pixelDelta();
-		if (bar->maximum() > 0 && !delta.x() && delta.y()) {
-			bar->setValue(bar->value() - delta.y());
-			wheel->accept();
-			return true;
-		}
-	}
 	if (event->type() == QEvent::MouseButtonRelease
 		&& static_cast< QMouseEvent * >(event)->button() == Qt::LeftButton) {
 		auto *video = qobject_cast< VideoSurface * >(object);
@@ -1269,12 +1259,6 @@ bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
 }
 
 void VideoPreview::layoutRemoteVideos() {
-	while (auto *item = m_thumbnailLayout.takeAt(0)) {
-		item->widget()->setMinimumWidth(0);
-		item->widget()->setMaximumWidth(QWIDGETSIZE_MAX);
-		delete item;
-	}
-	m_strip.hide();
 	while (auto *item = m_sourceLayout.takeAt(0))
 		delete item;
 	for (int row = 0; row < m_sourceLayout.rowCount(); ++row) {
@@ -1315,7 +1299,8 @@ void VideoPreview::layoutRemoteVideos() {
 	const int h = qMax(1, m_scroll.viewport()->height());
 	int columns = qMax(1, (w + gap) / (170 + gap));
 	m_sourceLayout.setContentsMargins(0, 0, 0, 0);
-	if (!m_focusedVideo && count > 0) {
+	QWidget *focused = m_focusedVideo ? pane(m_focusedVideo) : m_focusedParticipant;
+	if (!focused && count > 0) {
 		int bestWidth = 0;
 		const int limit = qBound(1, (w + gap) / (138 + gap), count);
 		for (int n = 1; n <= limit; ++n) {
@@ -1339,26 +1324,25 @@ void VideoPreview::layoutRemoteVideos() {
 	}
 	for (int column = 0; column < columns; ++column)
 		m_sourceLayout.setColumnStretch(column, 1);
-	if (m_focusedVideo) {
-		m_sourceLayout.addWidget(pane(m_focusedVideo), 0, 0, 1, columns);
-		pane(m_focusedVideo)->show();
+	if (focused) {
+		m_sourceLayout.addWidget(focused, 0, 0, 1, columns);
+		focused->show();
 		m_sourceLayout.setRowStretch(0, 3);
 		m_sourceLayout.setRowMinimumHeight(0, 120);
 		m_scroll.verticalScrollBar()->setValue(0);
-		if (count > 1) {
-			m_sourceLayout.addWidget(&m_strip, 1, 0, 1, columns);
-			m_strip.setFixedHeight(96 + (count - 1 > columns ? m_strip.horizontalScrollBar()->sizeHint().height() : 0));
-			m_strip.show();
-		}
 	}
 	int position = 0;
 	auto place = [&](QWidget *widget) {
-		if (widget->isWindow())
+		if (widget->isWindow() || widget == focused)
 			return;
-		if (m_focusedVideo) {
-			widget->setFixedWidth(170);
-			m_thumbnailLayout.addWidget(widget, 1);
-			widget->show();
+		if (focused) {
+			// Preserve each source's explicit visibility (also used to track local capture)
+			// while keeping it out of the focused layout and keyboard navigation.
+			if (widget->parentWidget() != &m_hiddenTiles) {
+				const bool shown = !widget->isHidden();
+				widget->setParent(&m_hiddenTiles);
+				widget->setVisible(shown);
+			}
 			return;
 		}
 		const int row = position / columns;
@@ -1369,14 +1353,10 @@ void VideoPreview::layoutRemoteVideos() {
 		m_sourceLayout.setRowStretch(row, 1);
 		++position;
 	};
-	for (auto *video : feeds) {
-		if (video != m_focusedVideo)
-			place(pane(video));
-	}
-	for (const auto &slot : m_offers) {
-		if (!slot.video || slot.video != m_focusedVideo)
-			place(slot.video ? pane(slot.video) : slot.offer);
-	}
+	for (auto *video : feeds)
+		place(pane(video));
+	for (const auto &slot : m_offers)
+		place(slot.video ? pane(slot.video) : slot.offer);
 	for (auto *tile : m_participants)
 		place(tile);
 }
@@ -1571,12 +1551,22 @@ void VideoPreview::setDestination(unsigned int channel, const QString &name) {
 		setAccessibleName(tr("Channel · %1").arg(name));
 }
 
+void VideoPreview::refreshShareIcons() {
+	for (auto *share : { &m_displayShare, &m_cameraShare }) {
+		if (share->control)
+			updateShareControl(*share);
+	}
+}
+
 void VideoPreview::updateShareControl(Publication &share) {
 	const bool camera = &share == &m_cameraShare;
 	const bool active = share.awaitingFrame || share.action->isChecked();
 	share.control->setText(active ? (camera ? tr("Stop camera sharing") : tr("Stop screen sharing"))
 								 : (camera ? tr("Share camera") : tr("Share screen")));
-	share.control->setIcon(controlIcon(camera ? ControlIcon::Camera : ControlIcon::Screen, palette(), active));
+	// These actions appear in menus and the sidebar, outside the video surface.
+	auto colors = palette();
+	colors.setColor(QPalette::ButtonText, SkinColors::icon);
+	share.control->setIcon(controlIcon(camera ? ControlIcon::Camera : ControlIcon::Screen, colors, active));
 	share.control->setChecked(active);
 	if (!active)
 		share.control->setToolTip(share.control->text());

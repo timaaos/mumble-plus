@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "GlobalShortcut.h"
+#include "OutlineIcon.h"
 
 #include "AudioInput.h"
 #include "Channel.h"
@@ -379,7 +380,9 @@ ShortcutTargetWidget::ShortcutTargetWidget(QWidget *p) : QFrame(p) {
 	qleTarget->setFocusPolicy(Qt::NoFocus);
 
 	qtbEdit = new QToolButton();
-	qtbEdit->setText(tr("..."));
+	qtbEdit->setAccessibleName(tr("Edit target"));
+	qtbEdit->setToolTip(qtbEdit->accessibleName());
+	OutlineIcons::bind(qtbEdit, OutlineIcons::pencil, 17, QPalette::ButtonText);
 	qtbEdit->setFocusPolicy(Qt::ClickFocus);
 	qtbEdit->setObjectName(QLatin1String("qtbEdit"));
 
