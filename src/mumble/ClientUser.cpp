@@ -4,6 +4,7 @@
 // Mumble source tree or at <https://www.mumble.info/LICENSE>.
 
 #include "ClientUser.h"
+#include <QTimer>
 
 #include "AudioOutput.h"
 #include "Channel.h"
@@ -63,6 +64,20 @@ ClientUser *ClientUser::add(unsigned int uiSession, QObject *po) {
 	ClientUser *p        = new ClientUser(po);
 	p->uiSession         = uiSession;
 	c_qmUsers[uiSession] = p;
+
+	// Capture devices and decoders can disappear without delivering a final silent frame.
+	auto *watchdog = new QTimer(p);
+	watchdog->setInterval(1000);
+	connect(p, &ClientUser::talkingStateChanged, watchdog, [p, watchdog]() {
+		if (p->tsState == Settings::Passive)
+			watchdog->stop();
+		else
+			watchdog->start();
+	});
+	connect(watchdog, &QTimer::timeout, p, [p]() {
+		if (!p->speechHeartbeat.exchange(false))
+			p->setTalking(Settings::Passive);
+	});
 
 	QObject::connect(p, &ClientUser::talkingStateChanged, Global::get().pluginManager,
 					 &PluginManager::on_userTalkingStateChanged);
@@ -151,26 +166,25 @@ QString ClientUser::getFlagsString() const {
 }
 
 void ClientUser::setTalking(Settings::TalkState ts) {
+	if (ts != Settings::Passive)
+		speechHeartbeat.store(true, std::memory_order_relaxed);
+	else
+		speechLevel.store(0.0f, std::memory_order_relaxed);
 	if (tsState == ts)
 		return;
 
-	bool nstate = false;
-	if (ts == Settings::Passive)
-		nstate = true;
-	else if (tsState == Settings::Passive)
-		nstate = true;
-
-	tsState = ts;
-	tLastTalkStateChange.restart();
-	emit talkingStateChanged();
-
-	if (nstate && cChannel) {
+	{
 		QWriteLocker lock(&c_qrwlTalking);
+		const auto previous = tsState.exchange(ts);
+		if (previous == ts)
+			return;
+		tLastTalkStateChange.restart();
 		if (ts == Settings::Passive)
 			c_qlTalking.removeAll(this);
-		else
+		else if (previous == Settings::Passive && cChannel)
 			c_qlTalking << this;
 	}
+	emit talkingStateChanged();
 }
 
 void ClientUser::setMute(bool mute) {

@@ -4120,6 +4120,10 @@ Label of the server. This is what the server will be named like in your server l
         <source>Stored in the local Mumble database for all profiles on this device.</source>
         <translation>Хранится в локальной базе данных Mumble и доступен всем профилям на этом устройстве.</translation>
     </message>
+    <message>
+        <source>Incorrect SuperUser password. Try again.</source>
+        <translation>Неверный пароль SuperUser. Попробуйте ещё раз.</translation>
+    </message>
 </context>
 <context>
     <name>GlobalShortcut</name>
@@ -7918,6 +7922,18 @@ the channel&apos;s context menu.</source>
         <source>Message</source>
         <translation>Написать сообщение</translation>
     </message>
+    <message>
+        <source>Sign in as SuperUser</source>
+        <translation>Войти как SuperUser</translation>
+    </message>
+    <message>
+        <source>Password for %1</source>
+        <translation>Пароль для %1</translation>
+    </message>
+    <message>
+        <source>Paste an image up to 4096 × 4096.</source>
+        <translation>Вставьте изображение размером до 4096 × 4096.</translation>
+    </message>
 </context>
 <context>
     <name>Manual</name>
@@ -11024,6 +11040,10 @@ Please contact your server administrator for further information.</source>
         <source>Remove avatar</source>
         <translation>Удалить аватар</translation>
     </message>
+    <message>
+        <source>Paste from clipboard</source>
+        <translation>Вставить из буфера обмена</translation>
+    </message>
 </context>
 <context>
     <name>TitleBar</name>
@@ -11305,6 +11325,10 @@ Please contact your server administrator for further information.</source>
         <translation>Захват окна завершён.</translation>
     </message>
     <message>
+        <source>Screen sharing timed out. Please try again.</source>
+        <translation>Время ожидания демонстрации экрана истекло. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
         <source>Screen capture ended.</source>
         <translation>Захват экрана завершён.</translation>
     </message>
@@ -11331,6 +11355,14 @@ Please contact your server administrator for further information.</source>
     <message>
         <source>Watch %1</source>
         <translation>Смотреть %1</translation>
+    </message>
+    <message>
+        <source>Your screen</source>
+        <translation>Ваш экран</translation>
+    </message>
+    <message>
+        <source>Your camera</source>
+        <translation>Ваша камера</translation>
     </message>
 </context>
 </TS>

@@ -487,9 +487,9 @@ void UserModel::refreshAvatar(ClientUser *user) {
 	}
 }
 
-QIcon UserModel::avatarFor(ClientUser *user) const {
+QIcon UserModel::avatarFor(ClientUser *user, bool showActivity) const {
 	auto *item = ModelItem::c_qhUsers.value(user);
-	const auto state = user->uiSession == Global::get().uiSession && user->bSelfMute ? Settings::Passive : user->tsState;
+	const auto state = user->uiSession == Global::get().uiSession && user->bSelfMute ? Settings::Passive : user->tsState.load();
 	QColor activity;
 	switch (state) {
 		case Settings::Talking:
@@ -507,6 +507,10 @@ QIcon UserModel::avatarFor(ClientUser *user) const {
 		case Settings::Passive:
 			break;
 	}
+	// Hiding the activity border must not stop animated avatars during speech.
+	const bool speaking = activity.isValid() && state != Settings::MutedTalking;
+	if (!showActivity)
+		activity = QColor();
 	if (!item || !Global::get().uiSession || user->qbaTextureHash.isEmpty()) {
 		return Avatar::displayIcon({}, activity);
 	}
@@ -523,7 +527,6 @@ QIcon UserModel::avatarFor(ClientUser *user) const {
 		}
 		connect(item->avatar.get(), &QTimer::timeout, this, [this, user]() { emit avatarChanged(user); });
 	}
-	const bool speaking = activity.isValid() && state != Settings::MutedTalking;
 	return Avatar::displayIcon(item->avatar->frame(speaking), activity);
 }
 
@@ -811,7 +814,7 @@ QVariant UserModel::otherRoles(const QModelIndex &idx, int role) const {
 								status.append(tr("Screen sharing"));
 
 						}
-						return ProfileDialog::hoverCard(avatarFor(p), p->qsName, description, status.join(QStringLiteral(" · ")));
+						return ProfileDialog::hoverCard(avatarFor(p, false), p->qsName, description, status.join(QStringLiteral(" · ")));
 					} else {
 						if (c->qbaDescHash.isEmpty()) {
 							return c->qsName;

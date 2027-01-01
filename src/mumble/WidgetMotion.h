@@ -120,7 +120,10 @@ protected:
 		p.setRenderHint(QPainter::Antialiasing);
 		const qreal radius = m_list ? 0 : qMin(10, height() / 2);
 		QPainterPath clip;
-		clip.addRoundedRect(QRectF(rect()), radius, radius);
+		if (parentWidget()->property("roundControl").toBool())
+			clip.addEllipse(QRectF(rect()));
+		else
+			clip.addRoundedRect(QRectF(rect()), radius, radius);
 		p.setClipPath(clip);
 		QColor ink = palette().windowText().color();
 		ink.setAlphaF(static_cast< float >(.075 * m_hover.currentValue().toReal()));

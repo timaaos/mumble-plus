@@ -80,6 +80,7 @@ public:
 	void addStreamOffer(QAction *action, bool camera = true, const QByteArray &preview = {});
 	void showStreamOffers();
 	bool pauseStalledVideo(VideoSurface *video);
+	bool setSpeechLevel(unsigned int session, float level);
 	void setParticipants(const QSet< unsigned int > &sessions);
 	bool hasParticipant(unsigned int session) const { return m_participants.contains(session); }
 	void updateParticipant(unsigned int session, const QString &name, const QIcon &avatar, const QIcon &status = {},
@@ -111,6 +112,7 @@ protected:
 
 private:
 	void layoutTiles(QPushButton *focused);
+	QWidget *createVideoPane(VideoSurface *video, const QString &title, QAction *action, bool camera);
 	void layoutRemoteVideos();
 	void limitTcpPlayback(QAction *selected);
 	void startAvailableStreams();
@@ -125,7 +127,8 @@ private:
 
 	QMediaCaptureSession m_session;
 	QMediaCaptureSession m_cameraSession;
-	QScreenCapture m_screen;
+	QScreenCapture *createScreenCapture();
+	QScreenCapture *m_screen;
 	QWindowCapture m_window;
 	QCamera m_camera;
 	QScrollArea m_scroll;

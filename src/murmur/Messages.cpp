@@ -247,7 +247,9 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 		reason = "Invalid username";
 		rtType = MumbleProto::Reject_RejectType_InvalidUsername;
 	} else if (id == -1) {
-		reason = "Wrong certificate or password for existing user";
+		reason = uSource->qsName.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0
+					 ? QStringLiteral("Wrong SuperUser password")
+					 : QStringLiteral("Wrong certificate or password for existing user");
 		rtType = MumbleProto::Reject_RejectType_WrongUserPW;
 	} else if (id == -2 && !qsPassword.isEmpty() && qsPassword != pw) {
 		reason = "Invalid server password";
@@ -285,7 +287,8 @@ void Server::msgAuthenticate(ServerUser *uSource, MumbleProto::Authenticate &msg
 		ok     = false;
 	}
 
-	if ((id != 0) && (uSource->qsHash.isEmpty() && bCertRequired)) {
+	// Preserve authentication failures, in particular a wrong password for SuperUser.
+	if (ok && id != 0 && uSource->qsHash.isEmpty() && bCertRequired) {
 		reason = QString::fromLatin1("A certificate is required to connect to this server");
 		rtType = MumbleProto::Reject_RejectType_NoCertificate;
 		ok     = false;

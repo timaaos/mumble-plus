@@ -35,6 +35,7 @@ public:
 	bool descriptionChanged() const;
 	QPushButton *importBackup = nullptr;
 	QAction *changeAvatar;
+	QAction *pasteAvatar;
 	QAction *removeAvatar;
 	QPushButton *deleteProfile;
 	QPushButton *exportProfile;

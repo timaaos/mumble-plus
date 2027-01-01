@@ -72,8 +72,8 @@ private slots:
 			++count;
 			QCOMPARE(button->size(), share->size());
 			QCOMPARE(button->width(), button->height());
-			QVERIFY(button->mask().contains(button->rect().center()));
-			QVERIFY(!button->mask().contains(QPoint(2, 2)));
+			QVERIFY(button->mask().isEmpty());
+			QVERIFY(button->property("roundControl").toBool());
 		}
 		QCOMPARE(count, 4);
 	}
@@ -274,6 +274,26 @@ private slots:
 		QCOMPARE(image.pixelColor(299, 99), QColor(Qt::red));
 		finish(false);
 		QVERIFY(Avatar::editBanner(&host, path).isEmpty());
+		finish(true);
+		QCOMPARE(Avatar::editBanner(&host, photo), bytes);
+		QBuffer source;
+		source.open(QIODevice::WriteOnly);
+		QVERIFY(photo.save(&source, "PNG"));
+		QTimer::singleShot(0, &host, [&host] {
+			auto *box = host.findChild<QDialogButtonBox *>();
+			if (box && !box->buttons().isEmpty()) {
+				for (auto *button : box->buttons()) {
+					if (box->buttonRole(button) == QDialogButtonBox::AcceptRole) {
+						button->click();
+						return;
+					}
+				}
+			}
+			if (auto *crop = host.findChild<QDialog *>())
+				crop->reject();
+		});
+		const auto cropped = Avatar::editImage(&host, source.data(), 131072);
+		QVERIFY(!QImage::fromData(cropped).isNull());
 		ProfileDialog profile(nullptr, QStringLiteral("Fern"), QStringLiteral("Fern"), Avatar::displayIcon({}), true,
 							  false, 5000);
 		profile.setBanner(bytes);

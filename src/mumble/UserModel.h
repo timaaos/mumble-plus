@@ -113,7 +113,7 @@ public:
 	static QString serverTitle();
 	void refreshIcons();
 	static constexpr int AvatarRole = Qt::UserRole + 1;
-	QIcon avatarFor(ClientUser *user) const;
+	QIcon avatarFor(ClientUser *user, bool showActivity = true) const;
 	void refreshAvatar(ClientUser *user);
 	void setVideoStream(ClientUser *user, unsigned int stream, bool camera);
 	void clearVideoStream(unsigned int stream = 0);

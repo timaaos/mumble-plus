@@ -37,6 +37,15 @@ FailedConnectionDialog::FailedConnectionDialog(ConnectDetails details, Connectio
 	switch (type) {
 		case ConnectionFailType::AuthenticationFailure:
 			pageStack->setCurrentWidget(authenticationFailed);
+			if (m_details.username == QLatin1String("SuperUser")) {
+				usedUsernameInput->setReadOnly(true);
+				changeCertButton->hide();
+				wrongCertificateMsg->hide();
+				wrongPasswordMsg->setText(tr("Incorrect SuperUser password. Try again."));
+				userPasswordInput->clear();
+				userPasswordInput->setFocus();
+				break;
+			}
 			wrongPasswordMsg->setVisible(!m_details.password.isEmpty());
 			wrongCertificateMsg->setVisible(m_details.password.isEmpty());
 			break;

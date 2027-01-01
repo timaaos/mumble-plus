@@ -805,28 +805,18 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 			tc.setBlockFormat(bf);
 		}
 
-		// Convert CRLF to unix-style LF and old mac-style LF (single \r) to unix-style as well
-		QString fixedNLPlain =
-			plain.replace(QLatin1String("\r\n"), QLatin1String("\n")).replace(QLatin1String("\r"), QLatin1String("\n"));
-
-		if (fixedNLPlain.contains(QRegularExpression(QLatin1String("\\n[ \\t]*$")))) {
-			// If the message ends with one or more blank lines (or lines only containing whitespace)
-			// paint a border around the message to make clear that it contains invisible parts.
-			// The beginning of the message is clear anyway (the date and potentially the "To XY" part)
-			// so we don't have to care about that.
-			qttf.setBorder(1);
-			qttf.setPadding(2);
-			qttf.setBorderStyle(QTextFrameFormat::BorderStyle_Dashed);
-		}
-
+		// Normalize accidental blank lines at the end of a pasted message.
+		static const QRegularExpression trailingBreak(QStringLiteral("[\\r\\n][ \\t]*$"));
+		const bool trailingLines = plain.contains(trailingBreak);
 		const bool chat    = mt == TextMessage || mt == PrivateTextMessage;
 		const auto session = chat && ownMessage ? Global::get().uiSession : senderSession;
 		auto *senderUser   = session ? ClientUser::get(session) : nullptr;
+		auto *destination = chat && channelId >= 0 ? Channel::get(static_cast<unsigned int>(channelId)) : nullptr;
 		bool grouped = false;
 		if (senderUser && Global::get().mw->pmModel) {
 			qttf.setProperty(QTextFormat::UserProperty + 1, session);
 			qttf.setProperty(QTextFormat::UserProperty + 2, senderUser->qsName);
-			if (chat && channelId >= 0 && Channel::get(static_cast<unsigned int>(channelId)) && !qttf.border()) {
+			if (destination) {
 				QTextCursor previous(tc);
 				if (previous.movePosition(QTextCursor::PreviousCharacter)) {
 					const auto last = previous.currentFrame()->frameFormat();
@@ -841,7 +831,7 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 				qttf.setProperty(QTextFormat::UserProperty + 4, dt);
 			}
 			if (!grouped) {
-				const auto icon = Global::get().mw->pmModel->avatarFor(senderUser);
+				const auto icon = Global::get().mw->pmModel->avatarFor(senderUser, false);
 				qttf.setProperty(QTextFormat::UserProperty, icon.pixmap(64, 64));
 			}
 			qttf.setLeftMargin(chat ? 44 : 30);
@@ -855,18 +845,29 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 		const auto stamp =
 			Log::msgColor(QStringLiteral("<small>%1</small>").arg(timeString.toHtmlEscaped()), Log::Time);
 		QString body = console;
-		if (grouped) {
-			const auto prefix = ownMessage ? MainWindow::tr("To %1: %2").arg(Log::formatChannel(Channel::get(static_cast<unsigned int>(channelId))), QString())
-				: MainWindow::tr("%1: %2").arg(MainWindow::tr("(%1) %2").arg(MainWindow::tr("Channel"), formatClientUser(senderUser, Source)), QString());
+		if (senderUser && destination) {
+			const auto author = formatClientUser(senderUser, Source);
+			const auto channel = Log::formatChannel(destination);
+			const auto prefix = ownMessage ? MainWindow::tr("To %1: %2").arg(channel, QString())
+				: MainWindow::tr("%1: %2").arg(MainWindow::tr("(%1) %2").arg(MainWindow::tr("Channel"), author), QString());
 			if (body.startsWith(prefix))
 				body.remove(0, prefix.size());
+			if (!grouped) {
+				validHtml(author, &tc);
+				auto *self = ClientUser::get(Global::get().uiSession);
+				if (!self || self->cChannel != destination) {
+					tc.insertText(QStringLiteral("  "), QTextCharFormat());
+					validHtml(channel, &tc);
+				}
+				tc.insertHtml(QStringLiteral(" &nbsp;") + stamp);
+				tc.insertBlock(QTextBlockFormat(), QTextCharFormat());
+			}
 		} else if (chat && senderUser) {
-			// Only split the prefix created locally by msgTextMessage. Never
-			// derive the author's identity from user-supplied message markup.
+			// Preserve the scope of private and tree messages in the header.
 			const auto author = formatClientUser(senderUser, Source);
-			const auto end    = body.indexOf(author);
+			const auto end = body.indexOf(author);
 			if (!ownMessage && end >= 0) {
-				const auto prefix  = body.left(end + author.size());
+				const auto prefix = body.left(end + author.size());
 				const auto pattern = MainWindow::tr("%1: %2").arg(prefix, QString());
 				if (body.startsWith(pattern)) {
 					body.remove(0, pattern.size());
@@ -882,7 +883,18 @@ void Log::log(MsgType mt, const QString &console, const QString &terse, bool own
 		} else {
 			tc.insertHtml(stamp + QStringLiteral(" &nbsp;"));
 		}
+		const int bodyStart = tc.position();
 		validHtml(body, &tc);
+		if (trailingLines) {
+			// Trim only the whitespace in this message, preserving images and rich text.
+			while (tc.position() > bodyStart && tc.document()->characterAt(tc.position() - 1).isSpace()) {
+				if (!tc.movePosition(QTextCursor::PreviousCharacter, QTextCursor::KeepAnchor))
+					break;
+			}
+			tc.removeSelectedText();
+			if (tc.position() == bodyStart)
+				tc.insertHtml(Log::msgColor(tr("[Empty message]"), Log::Time));
+		}
 		tc.movePosition(QTextCursor::End);
 		Global::get().mw->qteLog->setTextCursor(tc);
 

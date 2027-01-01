@@ -27,6 +27,8 @@ public:
 	static QIcon displayIcon(const QIcon &picture, const QColor &activity = QColor());
 	static QByteArray format(const QByteArray &data);
 	static QByteArray editBanner(QWidget *parent, const QString &path);
+	static QByteArray editBanner(QWidget *parent, const QImage &photo);
+	static QByteArray editImage(QWidget *parent, QByteArray source, unsigned int serverLimit);
 	static QByteArray edit(QWidget *parent, const QString &path, unsigned int serverLimit);
 	static QByteArray encode(QByteArray source, const QRect &crop, int limit);
 

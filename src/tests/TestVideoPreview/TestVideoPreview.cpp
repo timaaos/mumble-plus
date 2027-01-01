@@ -16,6 +16,8 @@
 #include <QAction>
 #include <QContextMenuEvent>
 #include <QHelpEvent>
+#include <QPropertyAnimation>
+#include <QStyle>
 #include <QMediaCaptureSession>
 #include <QMenu>
 #include <QInputDialog>
@@ -165,6 +167,93 @@ private slots:
 		QVERIFY(tiles().isEmpty());
 		QVERIFY(!preview.isHidden());
 		QVERIFY(!offer.isChecked());
+	}
+
+	void speechPulseLeavesGapAndKeepsCaptionStill() {
+		VideoPreview preview;
+		preview.setParticipants({ 7 });
+		QPixmap avatar(128, 128);
+		avatar.fill(Qt::magenta);
+		preview.updateParticipant(7, QStringLiteral("Alice"), QIcon(avatar));
+		auto *tile = preview.findChild< QToolButton * >(QStringLiteral("participantTile"));
+		QVERIFY(tile);
+		tile->setFixedSize(396, 226);
+		auto renderTile = [tile]() { return tile->grab().toImage().scaled(tile->size()); };
+		const auto idle = renderTile();
+		for (int i = 0; i < 20; ++i)
+			preview.setSpeechLevel(7, 1);
+		const auto speaking = renderTile();
+		QCOMPARE(speaking.pixelColor(tile->width() / 2, 1), idle.pixelColor(tile->width() / 2, 1));
+		const int y = tile->height() / 2;
+		int x = tile->width() / 2;
+		while (x > 0 && idle.pixelColor(x, y) == QColor(Qt::magenta))
+			--x;
+		QVERIFY(tile->width() / 2 - x > 60);
+		QCOMPARE(speaking.pixelColor(x - 1, y), QColor(Qt::magenta));
+		while (x > 0 && speaking.pixelColor(x, y) == QColor(Qt::magenta))
+			--x;
+		QCOMPARE(speaking.pixelColor(x - 2, y), idle.pixelColor(x - 2, y));
+		QVERIFY(speaking.pixelColor(x - 18, y) != idle.pixelColor(x - 18, y));
+		const QRect caption(0, tile->height() - tile->fontMetrics().height() - 4, tile->width(),
+							tile->fontMetrics().height() + 4);
+		QCOMPARE(speaking.copy(caption), idle.copy(caption));
+		for (int i = 0; i < 8; ++i)
+			preview.setSpeechLevel(7, 1);
+		const auto later = renderTile();
+		QVERIFY(later != speaking);
+		QCOMPARE(later.copy(caption), idle.copy(caption));
+	}
+
+	void speechLevelDecaysAndClears() {
+		VideoPreview preview;
+		preview.setParticipants({ 7 });
+		QVERIFY(!preview.setSpeechLevel(8, 1));
+		QVERIFY(preview.setSpeechLevel(7, 1));
+		QVERIFY(preview.setSpeechLevel(7, 0));
+		for (int i = 0; i < 45; ++i)
+			preview.setSpeechLevel(7, 0);
+		QVERIFY(!preview.setSpeechLevel(7, 0));
+		preview.setParticipants({});
+		QVERIFY(!preview.setSpeechLevel(7, 1));
+	}
+
+	void participantGridMovesAndRetargets() {
+		VideoPreview preview;
+		preview.resize(800, 560);
+		preview.setParticipants({ 1 });
+		preview.showStreamOffers();
+		QVERIFY(QTest::qWaitForWindowExposed(&preview));
+		auto *first = preview.findChild<QToolButton *>(QStringLiteral("participantTile"));
+		QVERIFY(first);
+		QTRY_VERIFY(qAbs(first->width() * 9 - first->height() * 16) <= 16);
+		QTRY_VERIFY(!first->findChild<QPropertyAnimation *>(QStringLiteral("gridMove")));
+		const auto original = first->geometry();
+		preview.setParticipants({ 1, 2 });
+		auto tiles = preview.findChildren<QToolButton *>(QStringLiteral("participantTile"));
+		tiles.removeAll(first);
+		QCOMPARE(tiles.size(), 1);
+		auto *second = tiles.first();
+		if (preview.style()->styleHint(QStyle::SH_Widget_Animate)) {
+			QVERIFY(second->graphicsEffect());
+			auto *move = first->findChild<QPropertyAnimation *>(QStringLiteral("gridMove"));
+			QVERIFY(move);
+			const QRect target = move->endValue().toRect();
+			QVERIFY(target != original);
+			move->setCurrentTime(60);
+			QVERIFY(first->geometry() != original && first->geometry() != target);
+			const auto intermediate = first->geometry();
+			preview.setParticipants({ 1 });
+			QCOMPARE(first->geometry(), intermediate);
+			QVERIFY(preview.findChild<QLabel *>(QStringLiteral("departingTile")));
+		} else {
+			preview.setParticipants({ 1 });
+		}
+		QTRY_COMPARE(first->geometry(), original);
+		QTRY_VERIFY(!preview.findChild<QLabel *>(QStringLiteral("departingTile")));
+		preview.setParticipants({ 1, 2 });
+		QTRY_VERIFY(!first->findChild<QPropertyAnimation *>(QStringLiteral("gridMove")));
+		for (auto *tile : preview.findChildren<QToolButton *>(QStringLiteral("participantTile")))
+			QTRY_VERIFY(!tile->graphicsEffect());
 	}
 
 	void participantFocusAndProfileActions() {
@@ -361,6 +450,29 @@ private slots:
 		QVERIFY(tile->isVisible());
 	}
 
+	void localPopOutReturnsOnCloseAndStop() {
+		VideoPreview preview;
+		preview.resize(800, 560);
+		preview.show();
+		for (const auto &name : { QStringLiteral("DisplayPreviewPane"), QStringLiteral("CameraPreviewPane") }) {
+			auto *pane = preview.findChild<QWidget *>(name);
+			QVERIFY(pane);
+			pane->show();
+			auto *pop = pane->findChild<QToolButton *>(QStringLiteral("popOut"));
+			QVERIFY(pop);
+			pop->click();
+			QVERIFY(pane->isWindow());
+			QVERIFY(pane->isVisible());
+			pane->close();
+			QVERIFY(!pane->isWindow());
+			pop->click();
+			preview.stop();
+			QVERIFY(!pane->isWindow());
+			QVERIFY(!pane->isVisible());
+			preview.show();
+		}
+	}
+
 	void popOutSurvivesFoldAndReturnsOnClose() {
 		VideoPreview preview;
 		auto *video = preview.addRemoteVideo(QStringLiteral("Alice"));
@@ -400,17 +512,18 @@ private slots:
 		auto *remote = preview.addRemoteVideo(QStringLiteral("Camera"));
 		QCoreApplication::processEvents();
 		QVERIFY(local->isVisible() && remote->isVisible());
+		QTRY_VERIFY(!preview.findChild<QPropertyAnimation *>(QStringLiteral("gridMove")));
 		const auto width = local->width();
 		QTest::mouseClick(local, Qt::LeftButton);
 		QCoreApplication::processEvents();
-		QVERIFY(local->width() > width);
+		QTRY_VERIFY(local->width() > width);
 		QVERIFY(!remote->isVisible());
 		QTest::mouseClick(local, Qt::LeftButton);
 		QCoreApplication::processEvents();
 		QVERIFY(remote->isVisible());
 		QTest::mouseClick(remote, Qt::LeftButton);
 		QCoreApplication::processEvents();
-		QVERIFY(remote->width() > width);
+		QTRY_VERIFY(remote->width() > width);
 		preview.removeRemoteVideo(remote);
 		QVERIFY(local->isVisible());
 	}
@@ -515,11 +628,12 @@ private slots:
 		auto *second = preview.addRemoteVideo(QStringLiteral("Screen"));
 		auto *third = preview.addRemoteVideo(QStringLiteral("Window"));
 		QCoreApplication::processEvents();
+		QTRY_VERIFY(!preview.findChild<QPropertyAnimation *>(QStringLiteral("gridMove")));
 		const auto gridWidth = first->width();
 		QVERIFY(gridWidth > 0);
 		QTest::mouseClick(first, Qt::LeftButton);
 		QCoreApplication::processEvents();
-		QVERIFY(first->width() > gridWidth);
+		QTRY_VERIFY(first->width() > gridWidth);
 		QVERIFY(!second->isVisible() && !third->isVisible());
 		preview.setParticipants({ 42 });
 		auto *participant = preview.findChild< QWidget * >(QStringLiteral("participantTile"));
@@ -532,8 +646,8 @@ private slots:
 		preview.setParticipants({});
 		QCoreApplication::processEvents();
 		QVERIFY(second->isVisible() && third->isVisible());
-		QCOMPARE(second->height(), third->height());
-		QCOMPARE(second->width(), third->width());
+		QTRY_COMPARE(second->height(), third->height());
+		QTRY_COMPARE(second->width(), third->width());
 		preview.removeRemoteVideo(second);
 		preview.removeRemoteVideo(third);
 		QVERIFY(preview.isHidden());
@@ -1235,6 +1349,26 @@ private slots:
 		QVERIFY(!session->windowCapture());
 		preview.stop();
 		QVERIFY(preview.isHidden());
+	}
+
+	void restartingScreenCaptureIgnoresLatePortalSignals() {
+		VideoPreview preview;
+		auto *display = preview.findChild< QMediaCaptureSession * >();
+		for (int i = 0; i < 3; ++i) {
+			QPointer<QScreenCapture> previous = preview.findChild<QScreenCapture *>();
+			QVERIFY(previous);
+			display->setScreenCapture(previous);
+			preview.stopSharing();
+			QVERIFY(!display->screenCapture());
+			auto captures = preview.findChildren<QScreenCapture *>();
+			captures.removeAll(previous);
+			QCOMPARE(captures.size(), 1);
+			display->setScreenCapture(captures.first());
+			QVERIFY(QMetaObject::invokeMethod(previous, "activeChanged", Qt::DirectConnection, Q_ARG(bool, false)));
+			QCOMPARE(display->screenCapture(), captures.first());
+			QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+			QVERIFY(!previous);
+		}
 	}
 
 	void displayErrorPreservesCameraSession() {

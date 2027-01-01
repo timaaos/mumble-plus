@@ -34,7 +34,7 @@ Tray::Tray(QObject *parent) : QObject(parent), m_window(std::make_unique< QMainW
 	m_logSink                        = std::make_shared< QtLogSink >(logBox, maxLogLines);
 	log::addSink(m_logSink);
 
-	const auto windowTitle = QString("%1 -- %2").arg(QApplication::applicationName(), Version::getRelease());
+	const auto windowTitle = QString("%1 -- %2").arg(QApplication::applicationName(), Version::displayVersion());
 	m_window->resize(675, 300);
 	m_window->setCentralWidget(logBox);
 	m_window->setWindowTitle(windowTitle);

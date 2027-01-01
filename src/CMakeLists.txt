@@ -6,6 +6,22 @@
 set(PROTO_FILE "${CMAKE_CURRENT_SOURCE_DIR}/Mumble.proto")
 set(UDP_PROTO_FILE "${CMAKE_CURRENT_SOURCE_DIR}/MumbleUDP.proto")
 
+find_package(Git QUIET)
+if(Git_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
+	execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=9 HEAD
+		WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" OUTPUT_VARIABLE build_commit
+		OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+	if(build_commit MATCHES "^[0-9a-f]+$")
+		set_property(SOURCE Version.cpp APPEND PROPERTY COMPILE_DEFINITIONS "MUMBLE_BUILD_COMMIT=\"${build_commit}\"")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/.git/HEAD")
+		execute_process(COMMAND "${GIT_EXECUTABLE}" symbolic-ref -q HEAD
+			WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" OUTPUT_VARIABLE build_ref OUTPUT_STRIP_TRAILING_WHITESPACE)
+		if(build_ref AND EXISTS "${PROJECT_SOURCE_DIR}/.git/${build_ref}")
+			set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/.git/${build_ref}")
+		endif()
+	endif()
+endif()
+
 option(benchmarks "Build benchmarks" OFF)
 
 option(qssldiffiehellmanparameters "Build support for custom Diffie-Hellman parameters." ON)

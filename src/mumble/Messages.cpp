@@ -118,7 +118,8 @@ void MainWindow::msgReject(const MumbleProto::Reject &msg) {
 			reason = tr("Username in use");
 			break;
 		case MumbleProto::Reject_RejectType_WrongUserPW:
-			reason = tr("Wrong certificate or password");
+			reason = Global::get().sh->getServerURL().userName() == QLatin1String("SuperUser")
+						 ? tr("Wrong password") : tr("Wrong certificate or password");
 			break;
 		case MumbleProto::Reject_RejectType_WrongServerPW:
 			reason = tr("Wrong password");

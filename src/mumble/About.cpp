@@ -82,7 +82,7 @@ AboutDialog::AboutDialog(QWidget *p) : QDialog(p) {
 
 	QString aboutText = QString();
 	aboutText +=
-		QString("<h3>MumblePlus (%1 %2)</h3>").arg(Version::getRelease()).arg(QString::fromUtf8(MUMBLE_TARGET_ARCH));
+		QString("<h3>MumblePlus (%1 %2)</h3>").arg(Version::displayVersion()).arg(QString::fromUtf8(MUMBLE_TARGET_ARCH));
 	aboutText += QString("<p>%1</p>").arg(tr("MumblePlus is an independent fork of Mumble with local profiles, bundled themes and a redesigned channel sidebar."));
 	aboutText += QString("<p>%1</p>").arg(copyrightText);
 	aboutText +=

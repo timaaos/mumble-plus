@@ -378,6 +378,7 @@ bool AudioOutputSpeech::prepareSampleBuffer(unsigned int frameCount) {
 						pow += pOut[i] * pOut[i];
 					}
 					pow = sqrtf(pow / static_cast< float >(decodedSamples)); // Average over both L and R channel.
+					p->speechLevel.store(qMin(1.0f, sqrtf(pow * 5.0f)), std::memory_order_relaxed);
 
 					if (pow >= fPowerMax) {
 						fPowerMax = pow;

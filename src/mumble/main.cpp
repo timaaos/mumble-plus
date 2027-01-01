@@ -274,7 +274,7 @@ CLIOptions parseCLI(int argc, char **argv) {
 	CLIOptions options;
 
 	CLI::App app("Mumble Client");
-	app.set_version_flag("--version", Version::getRelease().toStdString());
+	app.set_version_flag("--version", Version::displayVersion().toStdString());
 #ifdef USE_VIDEO_CODEC
 	app.add_flag("--check-video", options.checkVideo, "Test video initialization and VP8 without recording.")
 		->group(CLIOptions::CLI_DEBUG_SECTION);

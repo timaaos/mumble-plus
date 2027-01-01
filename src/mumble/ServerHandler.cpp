@@ -664,6 +664,11 @@ void ServerHandler::run() {
 			certs << certificate.first;
 			config.setCaCertificates(certs);
 			qtsSock->setSslConfiguration(config);
+		} else {
+			auto config = qtsSock->sslConfiguration();
+			config.setLocalCertificateChain({});
+			config.setPrivateKey(QSslKey());
+			qtsSock->setSslConfiguration(config);
 		}
 
 		{
@@ -1198,7 +1203,9 @@ void ServerHandler::setConnectionInfo(const QString &host, unsigned short port, 
 									  const QString &pw) {
 	qsHostName = host;
 	usPort     = port;
-	qsUserName = username;
+	qsUserName = username.trimmed();
+	if (qsUserName.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0)
+		qsUserName = QStringLiteral("SuperUser");
 	qsPassword = pw;
 }
 

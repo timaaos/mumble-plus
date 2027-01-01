@@ -22,7 +22,7 @@ void setupProfileControl(QToolButton *button) {
 	button->setFixedSize(32, 32);
 	button->setAutoRaise(true);
 	button->setCursor(Qt::PointingHandCursor);
-	button->setMask(QRegion(button->rect(), QRegion::Ellipse));
+	button->setProperty("roundControl", true);
 	button->setStyleSheet(QStringLiteral(
 		"QToolButton { background:transparent; border:none; border-radius:16px; padding:0; margin:0; }"
 		"QToolButton::menu-indicator { width:0; height:0; image:none; }"));

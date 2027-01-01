@@ -6,6 +6,7 @@
 #ifndef MUMBLE_MUMBLE_CLIENTUSER_H_
 #define MUMBLE_MUMBLE_CLIENTUSER_H_
 
+#include <atomic>
 #include <QtCore/QHash>
 #include <QtCore/QReadWriteLock>
 
@@ -23,7 +24,9 @@ protected:
 	QString m_localNickname;
 
 public:
-	Settings::TalkState tsState;
+	std::atomic<Settings::TalkState> tsState;
+	std::atomic<float> speechLevel{ 0.0f };
+	std::atomic<bool> speechHeartbeat{ false };
 	Timer tLastTalkStateChange;
 	bool bLocalIgnore;
 	bool bLocalIgnoreTTS;

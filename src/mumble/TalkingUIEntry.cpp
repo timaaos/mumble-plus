@@ -267,10 +267,10 @@ void TalkingUIUser::setLifeTime(unsigned int time) {
 }
 
 void TalkingUIUser::restrictLifetime(bool restrict) {
-	if (restrict && !m_timer.isActive()) {
+	if (restrict && m_talkingState == Settings::Passive && !m_timer.isActive()) {
 		// Start timer
 		m_timer.start();
-	} else if (!restrict && m_timer.isActive()) {
+	} else if ((!restrict || m_talkingState != Settings::Passive) && m_timer.isActive()) {
 		// Stop timer
 		m_timer.stop();
 	}

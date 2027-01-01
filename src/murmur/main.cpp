@@ -147,7 +147,7 @@ CLIOptions parseCLI(int argc, char **argv) {
 	CLIOptions options;
 
 	CLI::App app;
-	app.set_version_flag("--version", Version::getRelease().toStdString());
+	app.set_version_flag("--version", Version::displayVersion().toStdString());
 
 	app.add_option("-i,--ini", options.iniFile, "Specify ini file to use.")
 		->option_text("<inifile>")

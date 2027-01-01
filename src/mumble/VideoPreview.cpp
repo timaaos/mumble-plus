@@ -22,6 +22,8 @@ extern "C" {
 #endif
 
 #include <QAction>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
 #include <QtConcurrentRun>
 #include <QShowEvent>
 #include <QCameraDevice>
@@ -35,6 +37,8 @@ extern "C" {
 #include <QPermission>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRandomGenerator>
+#include <array>
 #include <QIcon>
 #include <QPointer>
 #include <QPushButton>
@@ -415,9 +419,94 @@ QIcon tileIcon(TileControl control) {
 	return QIcon(image);
 }
 
+// Animation belongs to the tile, so removing a feed also cancels its motion.
+QRect stopTileMotion(QWidget *tile) {
+	// Grabbing a departing neighbour can activate Qt's layout and briefly restore
+	// the destination rectangle. Retarget from the last animated value instead.
+	auto *motion = tile->findChild<QPropertyAnimation *>(QStringLiteral("gridMove"), Qt::FindDirectChildrenOnly);
+	const auto current = motion && motion->state() == QAbstractAnimation::Running
+		? motion->currentValue().toRect() : tile->geometry();
+	delete motion;
+	return current;
+}
+
+void fadeTile(QWidget *tile, bool entering) {
+	auto *effect = new QGraphicsOpacityEffect(tile);
+	effect->setOpacity(entering ? 0.0 : 1.0);
+	tile->setGraphicsEffect(effect);
+	auto *fade = new QPropertyAnimation(effect, "opacity", effect);
+	fade->setStartValue(effect->opacity());
+	fade->setEndValue(entering ? 1.0 : 0.0);
+	fade->setEasingCurve(QEasingCurve::OutCubic);
+	fade->setDuration(entering ? 180 : 135);
+	// Drop the effect after entry to keep live video on its normal paint path.
+	QObject::connect(fade, &QPropertyAnimation::finished, tile, [tile, entering]() {
+		if (entering)
+			tile->setGraphicsEffect(nullptr);
+		else
+			tile->deleteLater();
+	}, Qt::QueuedConnection);
+	fade->start();
+}
+
+void fadeDepartingTile(QWidget *tile) {
+	if (!tile->isVisible() || tile->isWindow() || tile->visibleRegion().isEmpty()
+		|| !tile->style()->styleHint(QStyle::SH_Widget_Animate))
+		return;
+	// Release the actual widget and its video sink immediately. Only the last
+	// visible pixels remain, with no input or focus while they fade.
+	auto *still = new QLabel(tile->parentWidget());
+	still->setObjectName(QStringLiteral("departingTile"));
+	still->setAttribute(Qt::WA_TransparentForMouseEvents);
+	still->setGeometry(tile->geometry());
+	still->setPixmap(tile->grab());
+	still->lower();
+	fadeTile(still, false);
+	still->show();
+}
+
+// Each section of the outline drifts to a new radius independently. Smooth
+// interpolation in time and around the perimeter keeps the seam continuous.
+class SpeechWave {
+	struct Point {
+		qreal start = QRandomGenerator::global()->generateDouble();
+		qreal end = QRandomGenerator::global()->generateDouble();
+		qreal progress = QRandomGenerator::global()->generateDouble();
+		qreal speed = 0.7 + QRandomGenerator::global()->generateDouble() * 0.6;
+
+		qreal value() const {
+			return start + (end - start) * progress * progress * (3 - 2 * progress);
+		}
+	};
+	std::array<Point, 9> points;
+
+public:
+	void advance(float level) {
+		for (auto &point : points) {
+			point.progress += point.speed * (0.012 + 0.062 * level);
+			if (point.progress >= 1) {
+				point.progress -= 1;
+				point.start = point.end;
+				point.end = QRandomGenerator::global()->generateDouble();
+			}
+		}
+	}
+
+	qreal radius(qreal fraction) const {
+		const qreal position = fraction * static_cast<qreal>(points.size());
+		const auto i = static_cast<std::size_t>(position);
+		const auto t = position - static_cast<qreal>(i);
+		const auto a = points[i].value();
+		const auto b = points[(i + 1) % points.size()].value();
+		return a + (b - a) * t * t * (3 - 2 * t);
+	}
+};
+
 class ParticipantTile : public QToolButton {
 public:
 	QIcon status;
+	float level = 0;
+	std::array<SpeechWave, 2> waves;
 	using QToolButton::QToolButton;
 
 protected:
@@ -434,10 +523,50 @@ protected:
 		if (!status.isNull())
 			status.paint(&painter, QRect(width() - 26, 6, 20, 20));
 		const int line = fontMetrics().height();
-		const int edge = qBound(1, qMin(width() - 16, height() - line - 18), isChecked() ? 180 : 96);
+		// Reserve the maximum pulse on both sides so the name stays still as the level changes.
+		const int available = qMax(1, qMin(width() - 8, height() - line - 12));
+		const int spread = qMin(isChecked() ? 42 : 28, qMax(0, (available - 78) / 4));
+		const int edge = qMin(available - 2 * spread, isChecked() ? 240 : 160);
 		const int top = (height() - edge - line - 6) / 2;
-		icon().paint(&painter, QRect((width() - edge) / 2, top, edge, edge));
-		const QRect caption(8, top + edge + 6, qMax(0, width() - 16), line);
+		const QRect bounds((width() - edge) / 2, top, edge, edge);
+		const qreal inset = edge * 0.022 * (1.0 - level);
+		const QRectF picture = QRectF(bounds).adjusted(inset, inset, -inset, -inset);
+		if (level > 0.01f && spread > 0) {
+			const qreal gap = qMin(4, spread / 4);
+			const qreal reach = (spread - gap) * (0.25 + 0.75 * level);
+			const qreal radius = picture.width() * 12.0 / 128.0;
+			// Interpolate between rounded contours to keep the waves clear of the avatar and caption.
+			QPainterPath inner, outer;
+			inner.addRoundedRect(QRectF(picture).adjusted(-gap, -gap, gap, gap), radius + gap, radius + gap);
+			const qreal extent = gap + reach;
+			outer.addRoundedRect(QRectF(picture).adjusted(-extent, -extent, extent, extent),
+								 radius + extent, radius + extent);
+			for (std::size_t layer : { 1u, 0u }) {
+				const auto sample = [&](int index) {
+					const qreal t = (index % 32) / 32.0;
+					const qreal ripple = waves[layer].radius(t);
+					const qreal weight = layer == 0 ? 0.30 + 0.36 * ripple : 0.66 + 0.34 * ripple;
+					const auto start = inner.pointAtPercent(t);
+					return start + (outer.pointAtPercent(t) - start) * weight;
+				};
+				QPainterPath wave;
+				auto current = sample(0);
+				wave.moveTo((sample(31) + current) / 2);
+				for (int i = 1; i <= 32; ++i) {
+					const auto next = sample(i);
+					wave.quadTo(current, (current + next) / 2);
+					current = next;
+				}
+				wave.closeSubpath();
+				wave.addPath(inner);
+				tint.setAlphaF((layer == 0 ? 0.34f : 0.20f) * level);
+				painter.fillPath(wave, tint);
+			}
+		}
+		painter.setRenderHint(QPainter::SmoothPixmapTransform);
+		const auto avatar = icon().pixmap(bounds.size(), devicePixelRatioF());
+		painter.drawPixmap(picture, avatar, QRectF(avatar.rect()));
+		const QRect caption(8, bounds.bottom() + spread + 7, qMax(0, width() - 16), line);
 		painter.setPen(palette().color(QPalette::WindowText));
 		painter.drawText(caption, Qt::AlignCenter, fontMetrics().elidedText(text(), Qt::ElideRight, caption.width()));
 	}
@@ -614,7 +743,7 @@ QIcon VideoPreview::controlIcon(ControlIcon type, const QPalette &palette, bool 
 }
 
 VideoPreview::VideoPreview(QWidget *parent)
-	: QWidget(parent), m_session(this), m_cameraSession(this), m_screen(this), m_window(this), m_camera(this),
+	: QWidget(parent), m_session(this), m_cameraSession(this), m_screen(createScreenCapture()), m_window(this), m_camera(this),
 	  m_scroll(this), m_sources(this), m_sourceLayout(&m_sources),
 	  m_hiddenTiles(&m_sources), m_video(this), m_cameraVideo(this), m_cameraStatus(this),
 	  m_status(this),
@@ -654,19 +783,11 @@ VideoPreview::VideoPreview(QWidget *parent)
 	m_error.hide();
 	m_layout.addWidget(&m_error);
 	m_sourceLayout.setContentsMargins(0, 0, 0, 0);
-	m_video.setMinimumSize(0, 0);
-	m_video.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-	m_cameraVideo.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-	for (auto *video : { &m_video, &m_cameraVideo }) {
-		video->setCursor(Qt::PointingHandCursor);
-		video->installEventFilter(this);
-	}
-	auto *cameraPane = new QWidget(&m_sources);
+	auto *displayPane = createVideoPane(&m_video, tr("Your screen"), nullptr, false);
+	displayPane->setObjectName(QStringLiteral("DisplayPreviewPane"));
+	auto *cameraPane = createVideoPane(&m_cameraVideo, tr("Your camera"), nullptr, true);
 	cameraPane->setObjectName(QStringLiteral("CameraPreviewPane"));
-	auto *cameraLayout = new QVBoxLayout(cameraPane);
-	cameraLayout->setContentsMargins(0, 0, 0, 0);
-	cameraLayout->addWidget(&m_cameraStatus);
-	cameraLayout->addWidget(&m_cameraVideo, 1);
+	static_cast< QGridLayout * >(cameraPane->layout())->addWidget(&m_cameraStatus, 0, 0, Qt::AlignTop);
 	m_cameraStatus.setTextFormat(Qt::PlainText);
 	m_cameraStatus.setWordWrap(true);
 	cameraPane->hide();
@@ -675,6 +796,7 @@ VideoPreview::VideoPreview(QWidget *parent)
 	m_scroll.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	m_scroll.setWidget(&m_sources);
 	m_scroll.viewport()->installEventFilter(this);
+	m_sources.installEventFilter(this);
 	m_sources.setAutoFillBackground(false);
 	m_scroll.viewport()->setAutoFillBackground(false);
 	m_hiddenTiles.hide();
@@ -702,7 +824,7 @@ VideoPreview::VideoPreview(QWidget *parent)
 					m_cameraStatus.parentWidget()->hide();
 				} else {
 					stopDisplay();
-					m_video.hide();
+					m_video.parentWidget()->hide();
 					m_status.clear();
 					m_status.hide();
 				}
@@ -825,11 +947,6 @@ VideoPreview::VideoPreview(QWidget *parent)
 	new CodecPreview(*m_cameraVideo.videoSink(), *codec, this, 15, 300000, QSize(640, 360));
 #endif
 	m_cameraSession.setObjectName(QStringLiteral("CameraCaptureSession"));
-	connect(&m_screen, &QScreenCapture::errorOccurred, this, [this](QScreenCapture::Error, const QString &error) {
-		if (m_session.screenCapture() == &m_screen) {
-			showError(error);
-		}
-	});
 	connect(&m_window, &QWindowCapture::errorOccurred, this, [this](QWindowCapture::Error, const QString &error) {
 		if (m_session.windowCapture() == &m_window) {
 			showError(error);
@@ -838,11 +955,6 @@ VideoPreview::VideoPreview(QWidget *parent)
 	connect(&m_camera, &QCamera::errorOccurred, this, [this](QCamera::Error, const QString &error) {
 		if (m_cameraSession.camera() == &m_camera) {
 			showCameraError(error);
-		}
-	});
-	connect(&m_screen, &QScreenCapture::activeChanged, this, [this](bool active) {
-		if (!active && m_session.screenCapture() == &m_screen) {
-			showError(tr("Screen capture ended."));
 		}
 	});
 	connect(&m_window, &QWindowCapture::activeChanged, this, [this](bool active) {
@@ -858,6 +970,19 @@ VideoPreview::VideoPreview(QWidget *parent)
 	hide();
 }
 
+QScreenCapture *VideoPreview::createScreenCapture() {
+	auto *capture = new QScreenCapture(this);
+	connect(capture, &QScreenCapture::errorOccurred, this, [this, capture](QScreenCapture::Error, const QString &error) {
+		if (m_session.screenCapture() == capture)
+			showError(error);
+	});
+	connect(capture, &QScreenCapture::activeChanged, this, [this, capture](bool active) {
+		if (!active && m_session.screenCapture() == capture)
+			showError(tr("Screen capture ended."));
+	});
+	return capture;
+}
+
 VideoPreview::~VideoPreview() {
 	stop();
 }
@@ -866,7 +991,7 @@ void VideoPreview::beginPreview(const QString &source) {
 	if (!m_grid.isHidden())
 		stop();
 	stopDisplay();
-	m_video.show();
+	m_video.parentWidget()->show();
 	layoutRemoteVideos();
 	m_status.show();
 	m_status.setText(source);
@@ -896,7 +1021,7 @@ void VideoPreview::showGridDemo() {
 		}
 	}
 	layoutTiles(nullptr);
-	m_video.hide();
+	m_video.parentWidget()->hide();
 	layoutRemoteVideos();
 	setMinimumHeight(260);
 	m_grid.show();
@@ -985,11 +1110,13 @@ void VideoPreview::addStreamOffer(QAction *action, bool camera, const QByteArray
 	});
 	connect(action, &QObject::destroyed, offer, [this, offer]() {
 		m_offers.removeIf([offer](const StreamSlot &slot) { return slot.offer == offer; });
+		if (!m_stopping)
+			fadeDepartingTile(offer);
 		offer->hide();
 		offer->deleteLater();
 		QTimer::singleShot(0, this, &VideoPreview::startAvailableStreams);
 		layoutRemoteVideos();
-		if (m_participants.isEmpty() && m_offers.isEmpty() && m_remoteVideos.isEmpty() && m_video.isHidden()
+		if (m_participants.isEmpty() && m_offers.isEmpty() && m_remoteVideos.isEmpty() && m_video.parentWidget()->isHidden()
 			&& m_cameraStatus.parentWidget()->isHidden())
 			stop();
 	});
@@ -1005,6 +1132,8 @@ void VideoPreview::setParticipants(const QSet< unsigned int > &sessions) {
 		}
 		if (m_focusedParticipant == it.value())
 			m_focusedParticipant = nullptr;
+		if (!m_stopping)
+			fadeDepartingTile(it.value());
 		delete it.value();
 		it = m_participants.erase(it);
 		changed = true;
@@ -1034,9 +1163,24 @@ void VideoPreview::setParticipants(const QSet< unsigned int > &sessions) {
 	if (!changed)
 		return;
 	layoutRemoteVideos();
-	if (m_participants.isEmpty() && m_offers.isEmpty() && m_remoteVideos.isEmpty() && m_video.isHidden()
+	if (m_participants.isEmpty() && m_offers.isEmpty() && m_remoteVideos.isEmpty() && m_video.parentWidget()->isHidden()
 		&& m_cameraStatus.parentWidget()->isHidden() && !isHidden())
 		stop();
+}
+
+bool VideoPreview::setSpeechLevel(unsigned int session, float level) {
+	if (auto *tile = static_cast< ParticipantTile * >(m_participants.value(session))) {
+		const float target = qBound(0.0f, level, 1.0f);
+		const float next = tile->level + (target - tile->level) * (target > tile->level ? 0.34f : 0.12f);
+		if (target > 0 || tile->level > 0) {
+			tile->level = next < 0.01f ? 0 : next;
+			for (auto &wave : tile->waves)
+				wave.advance(tile->level);
+			tile->update();
+		}
+		return tile->level > 0;
+	}
+	return false;
 }
 
 void VideoPreview::updateParticipant(unsigned int session, const QString &name, const QIcon &avatar,
@@ -1077,7 +1221,7 @@ void VideoPreview::showStreamOffers() {
 		QTimer::singleShot(0, this, &VideoPreview::startAvailableStreams);
 	if (!isHidden())
 		return;
-	m_video.hide();
+	m_video.parentWidget()->hide();
 	m_status.clear();
 	m_status.hide();
 	layoutRemoteVideos();
@@ -1085,16 +1229,14 @@ void VideoPreview::showStreamOffers() {
 	emit previewVisible(true);
 }
 
-VideoSurface *VideoPreview::addRemoteVideo(const QString &title, QAction *action, bool camera) {
-	if (!m_grid.isHidden())
-		stop();
+QWidget *VideoPreview::createVideoPane(VideoSurface *video, const QString &title, QAction *action, bool camera) {
 	auto *pane = new QWidget(&m_sources);
 	pane->setWindowTitle(title);
 	pane->installEventFilter(this);
 	auto *layout = new QGridLayout(pane);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(2);
-	auto *video = new VideoSurface(pane, true);
+	video->setParent(pane);
 	video->setProperty("cameraFeed", camera);
 	video->setMinimumSize(0, 0);
 	video->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
@@ -1118,6 +1260,8 @@ VideoSurface *VideoPreview::addRemoteVideo(const QString &title, QAction *action
 	label->installEventFilter(this);
 	label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	connect(label, &QToolButton::clicked, this, [this, video]() {
+		if (video->parentWidget()->isWindow())
+			return;
 		m_focusedVideo = m_focusedVideo == video ? nullptr : video;
 		layoutRemoteVideos();
 	});
@@ -1169,6 +1313,14 @@ VideoSurface *VideoPreview::addRemoteVideo(const QString &title, QAction *action
 	};
 	connect(full, &QToolButton::clicked, pane, toggleFull);
 	layout->addLayout(controls, 0, 0, Qt::AlignBottom);
+	return pane;
+}
+
+VideoSurface *VideoPreview::addRemoteVideo(const QString &title, QAction *action, bool camera) {
+	if (!m_grid.isHidden())
+		stop();
+	auto *video = new VideoSurface(nullptr, true);
+	auto *pane = createVideoPane(video, title, action, camera);
 	m_remoteVideos.append(video);
 	for (auto &slot : m_offers) {
 		if (slot.action == action) {
@@ -1179,17 +1331,18 @@ VideoSurface *VideoPreview::addRemoteVideo(const QString &title, QAction *action
 	if (isHidden()) {
 		m_status.clear();
 		m_status.hide();
-		m_video.hide();
+		m_video.parentWidget()->hide();
 		show();
 		emit previewVisible(true);
 	}
-	layoutRemoteVideos();
 	pane->show();
+	layoutRemoteVideos();
 	return video;
 }
 
 void VideoPreview::toggleWindow(VideoSurface *video) {
 	auto *pane = video->parentWidget();
+	stopTileMotion(pane);
 	const bool detach = !pane->isWindow();
 	if (m_focusedVideo == video)
 		m_focusedVideo = nullptr;
@@ -1206,13 +1359,19 @@ void VideoPreview::toggleWindow(VideoSurface *video) {
 	pop->setToolTip(detach ? tr("Return to grid") : tr("Open in new window"));
 	pop->setAccessibleName(pop->toolTip());
 	pane->findChild< QToolButton * >(QStringLiteral("fullscreen"))->setVisible(detach);
-	layoutRemoteVideos();
 	pane->show();
+	layoutRemoteVideos();
 	if (!detach && (m_panelSuspended || m_gridFolded))
 		m_playbackGrace.start();
 }
 
 bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
+	if (object == &m_sources) {
+		if (event->type() == QEvent::Paint && !m_sources.property("gridReady").toBool())
+			m_sources.setProperty("gridReady", true);
+		else if (event->type() == QEvent::Hide)
+			m_sources.setProperty("gridReady", false);
+	}
 	if (event->type() == QEvent::ToolTip) {
 		auto *tile = qobject_cast< QToolButton * >(object);
 		if (tile && tile->objectName() == QStringLiteral("participantTile")) {
@@ -1235,7 +1394,9 @@ bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
 		}
 	}
 	if (event->type() == QEvent::Close) {
-		for (auto *video : m_remoteVideos) {
+		auto videos = m_remoteVideos;
+		videos << &m_video << &m_cameraVideo;
+		for (auto *video : videos) {
 			if (video->parentWidget() == object && video->parentWidget()->isWindow()) {
 				event->ignore();
 				toggleWindow(video);
@@ -1248,8 +1409,8 @@ bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
 	if (event->type() == QEvent::MouseButtonRelease
 		&& static_cast< QMouseEvent * >(event)->button() == Qt::LeftButton) {
 		auto *video = qobject_cast< VideoSurface * >(object);
-		if (video && (video == &m_video || video == &m_cameraVideo
-					  || (m_remoteVideos.contains(video) && !video->parentWidget()->isWindow()))) {
+		if (video && !video->parentWidget()->isWindow() && (video == &m_video || video == &m_cameraVideo
+					  || m_remoteVideos.contains(video))) {
 			m_focusedVideo = m_focusedVideo == video ? nullptr : video;
 			layoutRemoteVideos();
 			return true;
@@ -1259,8 +1420,16 @@ bool VideoPreview::eventFilter(QObject *object, QEvent *event) {
 }
 
 void VideoPreview::layoutRemoteVideos() {
-	while (auto *item = m_sourceLayout.takeAt(0))
+	const bool animate = !m_stopping && !m_panelSuspended && !m_gridFolded && m_sources.isVisible()
+						 && m_sources.property("gridReady").toBool() && style()->styleHint(QStyle::SH_Widget_Animate);
+	QHash<QWidget *, QRect> previous;
+	while (auto *item = m_sourceLayout.takeAt(0)) {
+		auto *tile = item->widget();
+		const auto current = stopTileMotion(tile);
+		if (animate && tile->isVisible() && !tile->isWindow())
+			previous.insert(tile, current);
 		delete item;
+	}
 	for (int row = 0; row < m_sourceLayout.rowCount(); ++row) {
 		m_sourceLayout.setRowStretch(row, 0);
 		m_sourceLayout.setRowMinimumHeight(row, 0);
@@ -1270,16 +1439,19 @@ void VideoPreview::layoutRemoteVideos() {
 	auto feeds = m_remoteVideos;
 	for (const auto &slot : m_offers)
 		feeds.removeOne(slot.video);
-	if (!m_video.isHidden())
+	if (!m_video.parentWidget()->isHidden())
 		feeds.prepend(&m_video);
 	if (!m_cameraStatus.parentWidget()->isHidden())
 		feeds.prepend(&m_cameraVideo);
 	if (m_focusedVideo != &m_cameraVideo && m_focusedVideo != &m_video && !m_remoteVideos.contains(m_focusedVideo))
 		m_focusedVideo = nullptr;
-	if (m_focusedVideo && (m_focusedVideo->isHidden()
-						   || (m_focusedVideo == &m_cameraVideo && m_cameraStatus.parentWidget()->isHidden())))
+	if (m_focusedVideo && (m_focusedVideo->parentWidget()->isHidden() || m_focusedVideo->parentWidget()->isWindow()))
 		m_focusedVideo = nullptr;
 	int count = static_cast< int >(feeds.size() + m_offers.size() + m_participants.size());
+	for (auto *video : { &m_video, &m_cameraVideo }) {
+		if (video->parentWidget()->isWindow() && !video->parentWidget()->isHidden())
+			--count;
+	}
 	for (auto *video : m_remoteVideos) {
 		if (video->parentWidget()->isWindow())
 			--count;
@@ -1289,9 +1461,7 @@ void VideoPreview::layoutRemoteVideos() {
 		video->setAspectRatioMode(fill ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio);
 	}
 	m_scroll.setVisible(count > 0);
-	auto pane = [this](VideoSurface *video) -> QWidget * {
-		return video == &m_video ? video : video->parentWidget();
-	};
+	auto pane = [](VideoSurface *video) { return video->parentWidget(); };
 	// Maximize visible 16:9 tiles, stacking feeds in tall windows. Overflow
 	// vertically only when fitting all rows would make controls unreadable.
 	const int gap = m_sourceLayout.spacing();
@@ -1359,6 +1529,32 @@ void VideoPreview::layoutRemoteVideos() {
 		place(slot.video ? pane(slot.video) : slot.offer);
 	for (auto *tile : m_participants)
 		place(tile);
+
+	if (!animate)
+		return;
+	// Let Qt compute the final cells once. When another update arrives mid-move,
+	// the next transition starts at the current on-screen positions.
+	m_sourceLayout.activate();
+	const QRect viewport(-m_sources.pos(), m_scroll.viewport()->size());
+	for (int i = 0; i < m_sourceLayout.count(); ++i) {
+		auto *tile = m_sourceLayout.itemAt(i)->widget();
+		const QRect target = tile->geometry();
+		const QRect from = previous.value(tile);
+		if (!tile->isVisible() || (!viewport.intersects(target) && !viewport.intersects(from)))
+			continue;
+		if (from.isEmpty()) {
+			if (!tile->graphicsEffect())
+				fadeTile(tile, true);
+		} else if (from != target) {
+			auto *motion = new QPropertyAnimation(tile, "geometry", tile);
+			motion->setObjectName(QStringLiteral("gridMove"));
+			motion->setStartValue(from);
+			motion->setEndValue(target);
+			motion->setDuration(210);
+			motion->setEasingCurve(QEasingCurve::OutCubic);
+			motion->start(QAbstractAnimation::DeleteWhenStopped);
+		}
+	}
 }
 
 void VideoPreview::removeRemoteVideo(VideoSurface *video) {
@@ -1370,13 +1566,15 @@ void VideoPreview::removeRemoteVideo(VideoSurface *video) {
 		if (slot.video == video)
 			slot.video = nullptr;
 	}
-	video->videoSink()->setVideoFrame(QVideoFrame());
 	auto *pane = video->parentWidget();
+	if (!m_stopping)
+		fadeDepartingTile(pane);
+	video->videoSink()->setVideoFrame(QVideoFrame());
 	pane->hide();
 	pane->deleteLater();
 	layoutRemoteVideos();
 	if (m_participants.isEmpty() && m_remoteVideos.isEmpty() && m_offers.isEmpty()) {
-		if (!m_stopping && m_video.isHidden() && m_cameraStatus.parentWidget()->isHidden())
+		if (!m_stopping && m_video.parentWidget()->isHidden() && m_cameraStatus.parentWidget()->isHidden())
 			stop();
 	}
 }
@@ -1385,7 +1583,7 @@ void VideoPreview::stopSharing() {
 	if (m_displayShare.awaitingFrame || m_session.screenCapture() || m_session.windowCapture()
 		|| (m_displayShare.action && m_displayShare.action->isChecked())) {
 		stopDisplay();
-		m_video.hide();
+		m_video.parentWidget()->hide();
 		m_status.clear();
 		m_status.hide();
 	}
@@ -1399,7 +1597,7 @@ void VideoPreview::stopSharing() {
 void VideoPreview::finishStoppingCapture() {
 	layoutRemoteVideos();
 	if (m_remoteVideos.isEmpty() && ((m_offers.isEmpty() && m_participants.isEmpty()) || m_panelSuspended)
-		&& m_video.isHidden() && m_cameraStatus.parentWidget()->isHidden())
+		&& m_video.parentWidget()->isHidden() && m_cameraStatus.parentWidget()->isHidden())
 		stop();
 }
 
@@ -1419,7 +1617,7 @@ void VideoPreview::stop() {
 	hide();
 	setMinimumHeight(160);
 	m_grid.hide();
-	m_video.show();
+	m_video.parentWidget()->show();
 	layoutRemoteVideos();
 	m_stopping = false;
 	emit previewVisible(false);
@@ -1467,7 +1665,7 @@ void VideoPreview::setPanelSuspended(bool suspended) {
 	}
 	if (!m_displayShare.action || !m_displayShare.action->isChecked()) {
 		stopDisplay();
-		m_video.hide();
+		m_video.parentWidget()->hide();
 	}
 	layoutRemoteVideos();
 	hide();
@@ -1650,7 +1848,7 @@ QString VideoPreview::endShare(std::uint32_t stream) {
 		notice = tr("The server stopped your screen share.");
 		m_displayShare.stream = 0;
 		stopDisplay();
-		m_video.hide();
+		m_video.parentWidget()->hide();
 		m_status.clear();
 		m_status.hide();
 	} else if (m_cameraShare.stream == stream) {
@@ -1666,14 +1864,24 @@ QString VideoPreview::endShare(std::uint32_t stream) {
 }
 
 void VideoPreview::stopDisplay() {
+	if (m_video.parentWidget()->isWindow())
+		toggleWindow(&m_video);
 	m_displayShare.awaitingFrame = false;
 	if (m_displayShare.control)
 		updateShareControl(m_displayShare);
 	if (m_displayShare.action)
 		m_displayShare.action->setChecked(false);
-	m_session.setScreenCapture(nullptr);
+	if (auto *capture = m_session.screenCapture()) {
+		// A cancelled portal request can still deliver callbacks. Retire its backend
+		// before another share can attach, even if we never received a first frame.
+		m_session.setScreenCapture(nullptr);
+		capture->stop();
+		if (capture == m_screen) {
+			capture->deleteLater();
+			m_screen = createScreenCapture();
+		}
+	}
 	m_session.setWindowCapture(nullptr);
-	m_screen.stop();
 	m_window.stop();
 	m_video.videoSink()->setVideoFrame(QVideoFrame());
 }
@@ -1690,7 +1898,7 @@ void VideoPreview::showError(const QString &message) {
 	if (!m_grid.isHidden())
 		stop();
 	stopDisplay();
-	m_video.hide();
+	m_video.parentWidget()->hide();
 	m_status.clear();
 	m_status.hide();
 	layoutRemoteVideos();
@@ -1706,8 +1914,17 @@ void VideoPreview::previewScreen() {
 	// Wayland's portal owns source selection, including permission to capture it.
 	if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
 		beginPreview(tr("Screen or window"));
-		m_session.setScreenCapture(&m_screen);
-		m_screen.start();
+		auto *capture = m_screen;
+		m_session.setScreenCapture(capture);
+		// Let the share menu release its input grab before opening the desktop picker.
+		QTimer::singleShot(0, capture, [this, capture]() {
+			if (m_session.screenCapture() == capture)
+				capture->start();
+		});
+		QTimer::singleShot(60000, capture, [this, capture]() {
+			if (m_session.screenCapture() == capture && m_displayShare.awaitingFrame)
+				showError(tr("Screen sharing timed out. Please try again."));
+		});
 		return;
 	}
 	QList< QPointer< QScreen > > screens;
@@ -1740,12 +1957,14 @@ void VideoPreview::previewScreen() {
 		return;
 	}
 	beginPreview(sources[index]);
-	m_screen.setScreen(screens[index]);
-	m_session.setScreenCapture(&m_screen);
-	m_screen.start();
+	m_screen->setScreen(screens[index]);
+	m_session.setScreenCapture(m_screen);
+	m_screen->start();
 }
 
 void VideoPreview::stopCamera() {
+	if (m_cameraVideo.parentWidget()->isWindow())
+		toggleWindow(&m_cameraVideo);
 	m_cameraShare.awaitingFrame = false;
 	if (m_cameraShare.control)
 		updateShareControl(m_cameraShare);
@@ -1776,7 +1995,7 @@ void VideoPreview::previewCamera() {
 	}
 	if (!m_grid.isHidden() || isHidden()) {
 		stop();
-		m_video.hide();
+		m_video.parentWidget()->hide();
 		m_status.clear();
 		m_status.hide();
 	}

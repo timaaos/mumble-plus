@@ -1016,6 +1016,8 @@ void AudioInput::encodeAudioFrame(AudioChunk chunk) {
 	}
 
 	if (p) {
+		if (bIsSpeech)
+			p->speechLevel.store(qBound(0.0f, (dPeakSignal + 54.0f) / 48.0f, 1.0f), std::memory_order_relaxed);
 		if (!bIsSpeech)
 			p->setTalking(Settings::Passive);
 		else if (voiceTargetID == Protocol::ReservedTargetIDs::REGULAR_SPEECH)

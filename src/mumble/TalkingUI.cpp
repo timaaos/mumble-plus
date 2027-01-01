@@ -409,6 +409,7 @@ TalkingUIUser *TalkingUI::findOrAddUser(const ClientUser *user) {
 		bool isLocalUserAndLocalUserAlwaysVisible = isSelf && Global::get().s.bTalkingUI_LocalUserStaysVisible;
 		bool usersAlwaysVisible                   = Global::get().s.talkingUI_UsersAlwaysVisible;
 		bool isUserAlwaysVisible                  = usersAlwaysVisible || isLocalUserAndLocalUserAlwaysVisible;
+		userEntry->setTalkingState(user->tsState);
 		userEntry->restrictLifetime(!isUserAlwaysVisible);
 
 		userEntry->setPriority(isSelf ? EntryPriority::HIGH : EntryPriority::DEFAULT);
@@ -473,7 +474,7 @@ void TalkingUI::moveUserToChannel(unsigned int userSession, unsigned int channel
 
 void TalkingUI::updateUI() {
 	// Use timer to execute this after all other events have been processed
-	QTimer::singleShot(0, [this]() { adjustSize(); });
+	QTimer::singleShot(0, this, [this]() { adjustSize(); });
 }
 
 void TalkingUI::setSelection(const TalkingUISelection &selection) {

@@ -374,7 +374,14 @@ QByteArray Avatar::edit(QWidget *parent, const QString &path, unsigned int serve
 		QMessageBox::warning(parent, tr("Avatar"), tr("Choose a readable PNG or GIF up to 8 MiB."));
 		return {};
 	}
-	QByteArray source = file.read(8 * 1024 * 1024);
+	return editImage(parent, file.read(8 * 1024 * 1024), serverLimit);
+}
+
+QByteArray Avatar::editImage(QWidget *parent, QByteArray source, unsigned int serverLimit) {
+	if (source.size() > 8 * 1024 * 1024) {
+		QMessageBox::warning(parent, tr("Avatar"), tr("Choose a readable PNG or GIF up to 8 MiB."));
+		return {};
+	}
 	QBuffer buffer(&source);
 	buffer.open(QIODevice::ReadOnly);
 	QImageReader reader(&buffer, format(source));
@@ -455,8 +462,12 @@ QByteArray Avatar::editBanner(QWidget *parent, const QString &path) {
 	const auto size = reader.size();
 	if (size.isEmpty() || size.width() > 8192 || size.height() > 8192 || size.width() * size.height() > 32000000)
 		return {};
-	const auto photo = reader.read();
-	if (photo.width() < 3)
+	return editBanner(parent, reader.read());
+}
+
+QByteArray Avatar::editBanner(QWidget *parent, const QImage &photo) {
+	if (photo.width() < 3 || photo.width() > 8192 || photo.height() > 8192 || photo.sizeInBytes() > 128000000
+		|| photo.width() * photo.height() > 32000000)
 		return {};
 	QDialog dialog(parent);
 	auto *layout = new QVBoxLayout(&dialog);

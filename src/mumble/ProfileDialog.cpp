@@ -7,6 +7,9 @@
 #include "OutlineIcon.h"
 #include "../ServerAvatar.h"
 #include "Avatar.h"
+#include <QApplication>
+#include <QClipboard>
+#include <QMimeData>
 #include "EditorPanel.h"
 #include "SkinColors.h"
 #include <QFileDialog>
@@ -91,11 +94,22 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 		m_banner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 		setBanner({});
 		connect(m_banner, &QPushButton::clicked, this, [this] {
-			if (!banner.isEmpty()) {
+			const auto *mime = QApplication::clipboard()->mimeData();
+			const bool canPaste = mime && mime->hasImage();
+			if (!banner.isEmpty() || canPaste) {
 				QMenu menu(this);
 				auto *choose = menu.addAction(tr("Change banner"));
-				auto *reset  = menu.addAction(tr("Remove banner"));
+				auto *paste = menu.addAction(tr("Paste from clipboard"));
+				paste->setVisible(canPaste);
+				auto *reset = menu.addAction(tr("Remove banner"));
+				reset->setVisible(!banner.isEmpty());
 				auto *action = menu.exec(m_banner->mapToGlobal(m_banner->rect().bottomLeft()));
+				if (action == paste) {
+					const auto picture = Avatar::editBanner(this, QApplication::clipboard()->image());
+					if (!picture.isEmpty())
+						setBanner(picture);
+					return;
+				}
 				if (action == reset)
 					setBanner({});
 				if (action != choose)
@@ -145,6 +159,7 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 		identity->addWidget(note);
 	}
 	m_picture->setAccessibleName(displayName);
+	pasteAvatar = new QAction(tr("Paste from clipboard"), this);
 	changeAvatar = new QAction(tr("Change avatar"), this);
 	removeAvatar = new QAction(tr("Remove avatar"), this);
 	removeAvatar->setEnabled(false);
@@ -163,13 +178,17 @@ ProfileDialog::ProfileDialog(QWidget *parent, const QString &username, const QSt
 		edit->setIcon(outlineIcon(OutlineIcons::pencil, Qt::white));
 		edit->setIconSize(QSize(24, 24));
 		connect(edit, &QPushButton::clicked, this, [this, edit] {
-			if (!removeAvatar->isEnabled()) {
+			const auto *mime = QApplication::clipboard()->mimeData();
+			pasteAvatar->setVisible(mime && mime->hasImage());
+			if (!removeAvatar->isEnabled() && !pasteAvatar->isVisible()) {
 				changeAvatar->trigger();
 				return;
 			}
 			QMenu menu(this);
 			menu.addAction(changeAvatar);
-			menu.addAction(removeAvatar);
+			menu.addAction(pasteAvatar);
+			if (removeAvatar->isEnabled())
+				menu.addAction(removeAvatar);
 			menu.exec(edit->mapToGlobal(edit->rect().bottomLeft()));
 		});
 	}

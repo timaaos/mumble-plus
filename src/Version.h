@@ -44,6 +44,7 @@ constexpr full_t FIELD_UNUSED  = (FIELD_MASK << Version::OFFSET_UNUSED);
 constexpr full_t UNKNOWN = 0;
 
 QString getRelease();
+QString displayVersion();
 full_t fromString(const QString &version);
 full_t fromConfig(const QVariant &config);
 QString toString(full_t version);

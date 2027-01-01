@@ -14,6 +14,14 @@ QString getRelease() {
 	return MUMBLE_RELEASE;
 }
 
+QString displayVersion() {
+#ifdef MUMBLE_BUILD_COMMIT
+	return getRelease() + QLatin1Char('_') + QStringLiteral(MUMBLE_BUILD_COMMIT);
+#else
+	return getRelease();
+#endif
+}
+
 Version::full_t fromString(const QString &version) {
 	Version::component_t major, minor, patch;
 

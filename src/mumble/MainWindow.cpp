@@ -100,6 +100,7 @@
 #include <QPushButton>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrlQuery>
+#include <QtCore/QBuffer>
 #include <QtGui/QClipboard>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QImageReader>
@@ -729,13 +730,39 @@ void MainWindow::setupGui() {
 				qmUser->exec(globalPosition);
 				cuContextUser.clear();
 			});
+	// Sample the latest meter readings only while a participant is speaking or fading out.
+	auto *levels = new QTimer(m_videoPreview.get());
+	levels->setInterval(16);
+	connect(levels, &QTimer::timeout, this, [this, levels, fading = QSet<unsigned int>()]() mutable {
+		QSet<unsigned int> active;
+		if (m_videoPreview->isVisible()) {
+			for (auto *speaker : ClientUser::getTalking()) {
+				if (!m_videoPreview->hasParticipant(speaker->uiSession))
+					continue;
+				active.insert(speaker->uiSession);
+				const float power = speaker->speechLevel.load(std::memory_order_relaxed);
+				m_videoPreview->setSpeechLevel(speaker->uiSession, 0.26f + 0.74f * power);
+			}
+		}
+		for (auto session : fading - active) {
+			if (!m_videoPreview->setSpeechLevel(session, 0))
+				fading.remove(session);
+		}
+		fading.unite(active);
+		if (active.isEmpty() && fading.isEmpty())
+			levels->stop();
+	});
+	connect(m_videoPreview.get(), &VideoPreview::previewVisible, levels, [levels](bool visible) {
+		if (visible)
+			levels->start();
+	});
 	auto *roster = new QTimer(this);
 	roster->setSingleShot(true);
 	auto scheduleRoster = [roster]() {
 		if (!roster->isActive())
 			roster->start(0);
 	};
-	auto updateTile = [this](ClientUser *user) {
+	auto updateTile = [this, levels](ClientUser *user) {
 		if (!user || !m_videoPreview->hasParticipant(user->uiSession))
 			return;
 		const bool deaf = user->bSelfDeaf || user->bDeaf;
@@ -745,7 +772,9 @@ void MainWindow::setupGui() {
 			status = user->bDeaf ? qiIconDeafServer : qiIconDeafSelf;
 		else if (muted)
 			status = user->bSuppress ? qiIconMuteSuppressed : user->bMute ? qiIconMuteServer : qiIconMuteSelf;
-		m_videoPreview->updateParticipant(user->uiSession, user->qsName, pmModel->avatarFor(user), status,
+		if (user->tsState != Settings::Passive && !levels->isActive())
+			levels->start();
+		m_videoPreview->updateParticipant(user->uiSession, user->qsName, pmModel->avatarFor(user, false), status,
 										 deaf ? tr("Deafened") : muted ? tr("Muted") : QString());
 	};
 	connect(roster, &QTimer::timeout, this, [this, updateTile]() {
@@ -755,7 +784,7 @@ void MainWindow::setupGui() {
 		QSet< unsigned int > sessions;
 		for (auto *member : self->cChannel->qlUsers) {
 			auto *user = ClientUser::get(member->uiSession);
-			if (user && !user->cameraStream && !user->displayStream)
+			if (user && !user->cameraStream)
 				sessions.insert(user->uiSession);
 		}
 		m_videoPreview->setParticipants(sessions);
@@ -795,7 +824,7 @@ void MainWindow::setupGui() {
 		auto *self = ClientUser::get(Global::get().uiSession);
 		if (!user || !self || user->cChannel != self->cChannel)
 			return;
-		const bool needsTile = !user->cameraStream && !user->displayStream;
+		const bool needsTile = !user->cameraStream;
 		if (needsTile != m_videoPreview->hasParticipant(user->uiSession))
 			scheduleRoster();
 		else
@@ -1696,7 +1725,18 @@ void MainWindow::openUrl(const QUrl &url) {
 
 	QString host        = url.host();
 	unsigned short port = static_cast< unsigned short >(url.port(DEFAULT_PORT));
-	QString user        = url.userName();
+	QString user        = url.userName().trimmed();
+	if (user.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) == 0) {
+		if (host.isEmpty() || !port)
+			return;
+		const auto password = QInputDialog::getText(this, tr("Sign in as SuperUser"),
+			tr("Password for %1").arg(host.toHtmlEscaped()), QLineEdit::Password);
+		if (!password.isEmpty()) {
+			startConnection(host, port, QStringLiteral("SuperUser"), password);
+			qsDesiredChannel = url.path();
+		}
+		return;
+	}
 	QString pw;
 	qsDesiredChannel    = url.path();
 	QString name;
@@ -4619,6 +4659,7 @@ void MainWindow::connectToSelection(const ConnectDialog &selection) {
 }
 
 void MainWindow::startConnection(QString host, unsigned short port, QString username, QString password) {
+	username = username.trimmed();
 	if (password.isEmpty() && !Global::get().s.bSuppressIdentity
 		&& username.compare(QLatin1String("SuperUser"), Qt::CaseInsensitive) != 0)
 		password = Global::get().db->serverPassword(host, port);
@@ -5002,18 +5043,30 @@ void MainWindow::editProfile(bool create, const LocalProfile *imported, bool fir
 		dialog.setAvatar(localAvatar(draft));
 		removeAvatar->setEnabled(false);
 	});
+	auto applyAvatar = [&](const QByteArray &picture) {
+		if (picture.isEmpty())
+			return;
+		draft.avatar = picture;
+		dialog.setAvatar(localAvatar(draft));
+		removeAvatar->setEnabled(true);
+	};
+	connect(dialog.pasteAvatar, &QAction::triggered, &dialog, [&]() {
+		const auto picture = QApplication::clipboard()->image();
+		QBuffer png;
+		png.open(QIODevice::WriteOnly);
+		if (picture.width() > 4096 || picture.height() > 4096 || !picture.save(&png, "PNG")) {
+			QMessageBox::warning(&dialog, tr("Avatar"), tr("Paste an image up to 4096 × 4096."));
+			return;
+		}
+		applyAvatar(Avatar::editImage(&dialog, png.data(), 131072));
+	});
 	connect(dialog.changeAvatar, &QAction::triggered, &dialog, [&]() {
 		const auto path =
 			QFileDialog::getOpenFileName(&dialog, tr("Choose avatar"), getImagePath(), tr("Avatars (*.png *.gif)"));
 		if (path.isEmpty())
 			return;
 		updateImagePath(path);
-		const auto data = Avatar::edit(&dialog, path, 131072);
-		if (data.isEmpty())
-			return;
-		draft.avatar = data;
-		dialog.setAvatar(localAvatar(draft));
-		removeAvatar->setEnabled(true);
+		applyAvatar(Avatar::edit(&dialog, path, 131072));
 	});
 	if (!create && !imported && profiles.entries.size() > 1) {
 		auto *remove = dialog.deleteProfile;

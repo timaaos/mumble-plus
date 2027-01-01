@@ -343,6 +343,23 @@ def check(port, password):
     print("PASS: negotiation, TCP frame assembly, source switching, voice, chat, isolation, unsubscribe and stop")
 
 
+def check_certificate_policy(port, password):
+    # Client deliberately has no client certificate. The password is still mandatory.
+    for name, supplied, expected in (("SuperUser", "wrong", proto.Reject.WrongUserPW),
+                                     ("Guest", "", proto.Reject.NoCertificate)):
+        try:
+            Client(port, name, 0, password=supplied)
+        except RuntimeError as error:
+            reject = error.args[0]
+            assert isinstance(reject, proto.Reject) and reject.type == expected, reject
+        else:
+            raise AssertionError(f"Unexpected certificate-free login for {name}")
+    admin = Client(port, "SuperUser", 0, password=password)
+    admin.barrier()
+    admin.socket.close()
+    print("PASS: certificate-required server accepts SuperUser by password only")
+
+
 def check_disabled(port):
     client = Client(port, "Disabled", 1, enabled=False)
     client.send(127, control(operation=control.PUBLISH, source=control.CAMERA,
@@ -373,7 +390,7 @@ def main():
             volume = "mumbleplus-test-" + secrets.token_hex(8) + "-data"
             subprocess.run(["docker", "volume", "create", volume], check=True)
             cleanup.callback(subprocess.run, ["docker", "volume", "rm", volume], check=True)
-        for enabled in (False, True):
+        for enabled, require_cert in ((False, False), (True, False), (False, True)):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
@@ -384,6 +401,8 @@ def main():
             if args.container:
                 settings += "logfile=/data/murmur.log\n"
             settings += "servername=Relay test\n"
+            if require_cert:
+                settings += "certrequired=true\n"
             ini.write_text(settings + ("experimentalvideo=true\n" if enabled else ""))
             password = secrets.token_hex(24)
             if args.container:
@@ -396,7 +415,7 @@ def main():
             else:
                 setup = [Path(args.server).resolve(), "--ini", ini]
                 launch = [*setup, "--foreground"]
-            if enabled:
+            if enabled or require_cert:
                 subprocess.run([*setup, "--read-su-pw", "0"], input=password + "\n",
                                text=True, cwd=root, check=True, timeout=20)
             server = subprocess.Popen(launch, cwd=root, stdin=subprocess.DEVNULL)
@@ -409,7 +428,9 @@ def main():
                             break
                     except ConnectionRefusedError:
                         time.sleep(0.1)
-                if enabled:
+                if require_cert:
+                    check_certificate_policy(port, password)
+                elif enabled:
                     check(port, password)
                 else:
                     check_disabled(port)

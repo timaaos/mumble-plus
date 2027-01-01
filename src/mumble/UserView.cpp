@@ -51,7 +51,7 @@ bool ProfileCard::display(QWidget *source, const QModelIndex &index, ClientUser 
 	QPixmap cover;
 	if (ServerAvatar::validProfileBanner(bytes))
 		cover.loadFromData(bytes, "PNG");
-	auto *card = new ProfileCard(source->window(), user->qsName, window->pmModel->avatarFor(user).pixmap(152, 152),
+	auto *card = new ProfileCard(source->window(), user->qsName, window->pmModel->avatarFor(user, false).pixmap(152, 152),
 								 cover, self ? MainWindow::tr("Edit profile") : MainWindow::tr("Message"));
 	active     = card;
 	card->identity = index;
